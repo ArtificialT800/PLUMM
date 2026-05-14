@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PLUMM - Transfer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap');
+
+  :root {
+    --bg:       #0F0A1E;
+    --surface:  #1A0533;
+    --primary:  #7C4DFF;
+    --secondary:#E91E8C;
+    --text:     #F0EAF8;
+    --muted:    rgba(240,234,248,0.38);
+    --border:   rgba(124,77,255,0.22);
+    --radius:   16px;
+    --green:    #4ADE80;
+    --red:      #F87171;
+    --orange:   #FB923C;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Roboto', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 20px 80px;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    top: -20%; left: 50%;
+    transform: translateX(-50%);
+    width: 700px; height: 500px;
+    background: radial-gradient(ellipse, rgba(124,77,255,0.10) 0%, transparent 68%);
+    pointer-events: none;
+  }
+
+  .wrap { width: 100%; max-width: 580px; position: relative; z-index: 1; }
+
+  .header { text-align: center; margin-bottom: 40px; }
+
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .logo-icon {
+    width: 42px; height: 42px;
+    background: linear-gradient(135deg, #7C4DFF, #9C27B0);
+    border-radius: 13px;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+
+  .logo-icon img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+  }
+
+  .logo-text {
+    font-family: 'Roboto', sans-serif;
+    font-weight: 900;
+    font-size: 23px;
+    letter-spacing: 0.3px;
+  }
+
+  .header h1 {
+    font-family: 'Roboto', sans-serif;
+    font-size: 27px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  .header p { color: var(--muted); font-size: 14px; line-height: 1.55; font-weight: 400; }
+
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    background: rgba(124,77,255,0.04);
+    padding: 52px 24px 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .18s, background .18s;
+    margin-bottom: 12px;
+    position: relative;
+  }
+
+  .drop-zone.drag-over {
+    border-color: var(--primary);
+    background: rgba(124,77,255,0.09);
+  }
+
+  .drop-zone h2 {
+    font-family: 'Roboto', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .drop-zone .sub { color: var(--muted); font-size: 13px; margin-bottom: 22px; font-weight: 400; }
+
+  .browse-btn {
+    display: inline-block;
+    padding: 10px 26px;
+    background: rgba(124,77,255,0.14);
+    border: 1px solid rgba(124,77,255,0.32);
+    border-radius: 999px;
+    color: var(--primary);
+    font-family: 'Roboto', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .18s;
+    user-select: none;
+  }
+  .browse-btn:hover { background: rgba(124,77,255,0.24); }
+
+  input[type=file] { display: none; }
+  .queue-wrap { display: none; margin-top: 20px; }
+  .queue-wrap.visible { display: block; }
+
+  .queue-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--primary);
+    letter-spacing: 1.1px;
+    margin-bottom: 10px;
+    font-family: 'Roboto', sans-serif;
+  }
+
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border-radius: 11px;
+    margin-bottom: 7px;
+    font-size: 13px;
+  }
+
+  .queue-item .q-name {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 500;
+  }
+
+  .queue-item .q-status {
+    font-size: 12px;
+    flex-shrink: 0;
+    min-width: 70px;
+    text-align: right;
+    font-weight: 500;
+  }
+
+  .q-icon { font-size: 15px; flex-shrink: 0; width: 20px; text-align: center; }
+
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid rgba(124,77,255,0.25);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .c-done    { color: var(--green); }
+  .c-error   { color: var(--red); }
+  .c-skipped { color: var(--orange); }
+  .c-pending { color: var(--muted); }
+
+  .summary {
+    display: none;
+    padding: 14px 18px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 16px;
+    line-height: 1.6;
+    font-weight: 400;
+  }
+  .summary.visible { display: block; }
+  .summary strong { color: var(--text); font-weight: 600; }
+  .s-done    { color: var(--green); font-weight: 700; }
+  .s-skipped { color: var(--orange); font-weight: 700; }
+  .s-error   { color: var(--red); font-weight: 700; }
+
+  .get-app {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 28px;
+    padding: 16px;
+    background: rgba(255,255,255,0.03);
+    border-radius: var(--radius);
+    border: 1px solid rgba(124,77,255,0.15);
+    text-decoration: none;
+    transition: background .18s, border-color .18s;
+  }
+  .get-app:hover {
+    background: rgba(124,77,255,0.07);
+    border-color: rgba(124,77,255,0.3);
+  }
+
+  .get-app-icon {
+    flex-shrink: 0;
+    width: 40px; height: 40px;
+    background: rgba(124,77,255,0.15);
+    border-radius: 11px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .get-app-icon svg {
+    width: 20px; height: 20px;
+    fill: var(--primary);
+  }
+
+  .get-app-text { flex: 1; }
+
+  .get-app-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+
+  .get-app-sub {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+
+  .get-app-arrow {
+    flex-shrink: 0;
+    color: rgba(255,255,255,0.2);
+    font-size: 18px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <div class="logo">
+      <div class="logo-icon">
+        <img src="data:image/png;base64,__LOGO_BASE64__" alt="PLUM Music">
+      </div>
+      <span class="logo-text">PLUMM</span>
+    </div>
+    <h1>Transfer Music</h1>
+    <p>Drop your songs below or click to browse.<br>Files land directly in your Plumm library.</p>
+  </div>
+
+  <div class="drop-zone" id="dropZone">
+    <h2>Drop your songs here</h2>
+    <p class="sub">MP3, M4A and PLUMM files only.</p>
+    <label class="browse-btn" for="fileInput">Browse files</label>
+    <input type="file" id="fileInput" multiple accept=".mp3,.m4a,.plumm">
+  </div>
+
+  <div class="queue-wrap" id="queueWrap">
+    <p class="queue-label" id="queueLabel">UPLOADING</p>
+    <div id="queueList"></div>
+  </div>
+
+  <div class="summary" id="summary"></div>
+
+  <a class="get-app" href="https://github.com/ArtificialT800/Companion-App/releases/latest" target="_blank" rel="noopener">
+    <div class="get-app-icon">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M19 9h-4V3H9v6H5l7 7 7-7zm-14 9v2h14v-2H5z"/>
+      </svg>
+    </div>
+    <div class="get-app-text">
+      <p class="get-app-title">Don't have music files yet?</p>
+      <p class="get-app-sub">Get the desktop companion app to find and prepare music for transfer.</p>
+    </div>
+    <span class="get-app-arrow">&#8250;</span>
+  </a>
+
+</div>
+
+<script>
+  const dropZone  = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const queueWrap = document.getElementById('queueWrap');
+  const queueList = document.getElementById('queueList');
+  const summaryEl = document.getElementById('summary');
+  let busy = false;
+  const rowMap = new Map();
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    if (!busy) dropZone.classList.add('drag-over');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    if (!busy) handleFiles(Array.from(e.dataTransfer.files));
+  });
+  dropZone.addEventListener('click', e => {
+    if (!busy && !e.target.closest('.browse-btn')) fileInput.click();
+  });
+  fileInput.addEventListener('change', () => {
+    if (!busy) handleFiles(Array.from(fileInput.files));
+  });
+
+  async function handleFiles(files) {
+    const valid = files.filter(f => /\.(mp3|m4a|plumm)$/i.test(f.name));
+    if (!valid.length) return;
+
+    busy = true;
+    dropZone.style.pointerEvents = 'none';
+    dropZone.style.opacity = '0.5';
+    summaryEl.classList.remove('visible');
+    queueList.innerHTML = '';
+    rowMap.clear();
+    queueWrap.classList.add('visible');
+    document.getElementById('queueLabel').textContent = 'UPLOADING';
+
+    valid.forEach(f => queueList.appendChild(buildRow(f.name, 'pending', '')));
+
+    let done = 0, skipped = 0, errors = 0;
+
+    for (const file of valid) {
+      updateRow(file.name, 'uploading', 'Uploading...');
+      try {
+        const res = await fetch('/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-File-Name': encodeURIComponent(file.name),
+          },
+          body: file,
+        });
+
+        let data = {};
+        try { data = await res.json(); } catch (_) {}
+
+        const status = data.status || (res.ok ? 'done' : 'error');
+        const msg    = data.message || '';
+
+        updateRow(file.name, status, msg);
+        if (status === 'done')         done++;
+        else if (status === 'skipped') skipped++;
+        else                           errors++;
+
+      } catch (err) {
+        updateRow(file.name, 'error', 'Connection lost');
+        errors++;
+      }
+    }
+
+    showSummary(done, skipped, errors);
+    document.getElementById('queueLabel').textContent = 'COMPLETE';
+
+    busy = false;
+    dropZone.style.pointerEvents = '';
+    dropZone.style.opacity = '';
+    fileInput.value = '';
+  }
+
+  function buildRow(name, status, msg) {
+    const el = document.createElement('div');
+    el.className = 'queue-item';
+    el.innerHTML = rowInner(name, status, msg);
+    rowMap.set(name, el);
+    return el;
+  }
+
+  function updateRow(name, status, msg) {
+    const el = rowMap.get(name);
+    if (el) el.innerHTML = rowInner(name, status, msg);
+  }
+
+  function rowInner(name, status, msg) {
+    const icons = {
+      pending:   `<span class="q-icon c-pending">&#9675;</span>`,
+      uploading: `<div class="spinner"></div>`,
+      done:      `<span class="q-icon c-done">&#10003;</span>`,
+      error:     `<span class="q-icon c-error">&#10005;</span>`,
+      skipped:   `<span class="q-icon c-skipped">&#9675;</span>`,
+    };
+    const labels = {
+      pending:   `<span class="q-status c-pending">Pending</span>`,
+      uploading: `<span class="q-status c-pending">Uploading...</span>`,
+      done:      `<span class="q-status c-done">Added</span>`,
+      error:     `<span class="q-status c-error">${esc(msg) || 'Failed'}</span>`,
+      skipped:   `<span class="q-status c-skipped">${esc(msg) || 'Skipped'}</span>`,
+    };
+    return `${icons[status] || icons.pending}
+            <span class="q-name" title="${esc(name)}">${esc(name)}</span>
+            ${labels[status] || labels.pending}`;
+  }
+
+  function showSummary(done, skipped, errors) {
+    const total = done + skipped + errors;
+    const parts = [];
+    if (done)    parts.push(`<span class="s-done">${done} added</span>`);
+    if (skipped) parts.push(`<span class="s-skipped">${skipped} skipped</span>`);
+    if (errors)  parts.push(`<span class="s-error">${errors} failed</span>`);
+    summaryEl.innerHTML = `<strong>${total} file${total !== 1 ? 's' : ''} processed -</strong> ${parts.join(', ')}`;
+    summaryEl.classList.add('visible');
+  }
+
+  function esc(str) {
+    return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>
