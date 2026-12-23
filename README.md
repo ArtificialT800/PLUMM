@@ -76,8 +76,6 @@ Built for people who own their music and want a player that respects that.
 
 ## Download
 
-**Google Play** - *(coming soon)*
-
 **APK (sideload)** - Download the latest release from the [Releases](https://github.com/ArtificialT800/PLUMM/releases) page.
 
 ---
