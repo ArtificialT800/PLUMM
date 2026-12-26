@@ -333,7 +333,7 @@ class PlayerController extends ChangeNotifier {
       final artUri = await handler.getArtworkUri(song.id);
 
       await handler.playSong(
-        Uri.parse(song.assetPath),
+        Uri.file(song.assetPath),
         MediaItem(
           id: song.id.toString(),
           title: song.title,
