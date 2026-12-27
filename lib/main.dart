@@ -7,9 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'dart:io';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) await _initWindows();
 
   PlummAudioHandler? audioHandler;
   try {
@@ -43,6 +48,15 @@ Future<void> main() async {
     onboardingDone: onboardingDone,
     userName: userName,
   ));
+}
+
+Future<void> _initWindows() async {
+  JustAudioMediaKit.title = 'PLUMM';
+  JustAudioMediaKit.ensureInitialized();
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfi;
+  final support = await getApplicationSupportDirectory();
+  await databaseFactory.setDatabasesPath(support.path);
 }
 
 class _AudioInitErrorApp extends StatelessWidget {

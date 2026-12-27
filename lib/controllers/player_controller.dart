@@ -3,6 +3,7 @@ import 'package:plumm/theme.dart';
 import 'package:plumm/utils/storage_paths.dart';
 import 'package:plumm/models/song.dart';
 import 'package:plumm/services/audio_handler.dart';
+import 'package:plumm/services/windows_library.dart';
 import 'package:flutter/material.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
@@ -114,35 +115,43 @@ class PlayerController extends ChangeNotifier {
     final musicDir = await getMusicDir();
     _plummFolder = '$musicDir/PLUMM';
 
-    final plummDir = Directory(_plummFolder!);
-    if (!await plummDir.exists()) {
-      await plummDir.create(recursive: true);
+    final List<String> defaultFolders;
+    if (Platform.isWindows) {
+      defaultFolders = await windowsDefaultFolders();
+    } else {
+      final plummDir = Directory(_plummFolder!);
+      if (!await plummDir.exists()) {
+        await plummDir.create(recursive: true);
+      }
+      defaultFolders = [_plummFolder!];
     }
 
     final prefs = await SharedPreferences.getInstance();
     final manualMode = prefs.getBool('folders_manual_mode') ?? false;
-    final selectedFolders = prefs.getStringList('selected_folders') ?? [_plummFolder!];
+    final selectedFolders = prefs.getStringList('selected_folders') ?? defaultFolders;
+    final folders = manualMode && selectedFolders.isNotEmpty ? selectedFolders : defaultFolders;
 
-    final audioQuery = OnAudioQuery();
-    final songs = await audioQuery.querySongs(
-      sortType: SongSortType.TITLE,
-      orderType: OrderType.ASC_OR_SMALLER,
-      uriType: UriType.EXTERNAL,
-      ignoreCase: true,
-    );
+    final songs = Platform.isWindows
+        ? await scanWindowsSongs(folders)
+        : await OnAudioQuery().querySongs(
+            sortType: SongSortType.TITLE,
+            orderType: OrderType.ASC_OR_SMALLER,
+            uriType: UriType.EXTERNAL,
+            ignoreCase: true,
+          );
 
     final hiddenIds = await DatabaseHelper.getHiddenSongIds();
 
     _allSongs = songs.where((song) {
-      if ((song.duration ?? 0) < 30000) return false;
+      final length = song.duration;
+      // Untagged files have no duration on Windows, so only known short ones are skipped there.
+      final tooShort = Platform.isWindows ? length != null && length < 30000 : (length ?? 0) < 30000;
+      if (tooShort) return false;
       if (hiddenIds.contains(song.id)) return false;
+      // The Windows scan only visits the chosen folders.
+      if (Platform.isWindows) return true;
       final path = song.data ?? '';
-      if (manualMode) {
-        final folders = selectedFolders.isEmpty ? [_plummFolder!] : selectedFolders;
-        return folders.any((folder) => path.startsWith(folder));
-      } else {
-        return path.startsWith(_plummFolder!);
-      }
+      return folders.any((folder) => path.startsWith(folder));
     }).toList();
 
     final pathToId = <String, int>{};

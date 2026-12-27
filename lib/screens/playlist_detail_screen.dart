@@ -41,9 +41,9 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
 
   Future<void> _loadSongs() async {
     try {
- 
+
       if (!mounted) return;
- 
+
       final songs = await DatabaseHelper.getPlaylistSongs(widget.playlistId);
       setState(() => _songs = songs);
     } catch (e) {
@@ -110,7 +110,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             Navigator.pop(context);
             Navigator.push(context, MaterialPageRoute(builder: (context) => LyricsScreen(song: song)));
           }),
- 
+
           const SizedBox(height: 16),
         ],
       ),

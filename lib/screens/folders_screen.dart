@@ -2,6 +2,7 @@ import 'package:plumm/theme.dart';
 import 'package:plumm/utils/snack_bar_utils.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/utils/storage_paths.dart';
+import 'package:plumm/services/windows_library.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,7 +17,7 @@ class FoldersScreen extends StatefulWidget {
 }
 
 class _FoldersScreenState extends State<FoldersScreen> {
-  String? _defaultFolder;
+  List<String> _defaultFolders = [];
   bool _manualMode = false;
   List<String> _selectedFolders = [];
   List<String> _availableFolders = [];
@@ -34,6 +35,10 @@ class _FoldersScreenState extends State<FoldersScreen> {
   }
 
   Future<void> _initialiseDefaultFolder() async {
+    if (Platform.isWindows) {
+      _defaultFolders = await windowsDefaultFolders();
+      return;
+    }
     final baseMusicDir = await getMusicDir();
     final plummPath = '$baseMusicDir/PLUMM';
     final directory = Directory(plummPath);
@@ -42,13 +47,13 @@ class _FoldersScreenState extends State<FoldersScreen> {
       await directory.create(recursive: true);
     }
     
-    _defaultFolder = plummPath;
+    _defaultFolders = [plummPath];
   }
 
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     final manual = prefs.getBool('folders_manual_mode') ?? false;
-    final selected = prefs.getStringList('selected_folders') ?? [_defaultFolder!];
+    final selected = prefs.getStringList('selected_folders') ?? [..._defaultFolders];
     final controller = context.read<PlayerController>();
     final currentFolders = controller.allSongs
         .map((s) {
@@ -61,7 +66,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
         .toList();
 
     final allFolders = <String>{
-      _defaultFolder!,
+      ..._defaultFolders,
       ...currentFolders,
       ...prefs.getStringList('all_known_folders') ?? [],
     }.toList()..sort();
@@ -168,8 +173,10 @@ class _FoldersScreenState extends State<FoldersScreen> {
   
   Future<void> _pickFolderFromDevice() async {
     try {
-      final String? path = await getDirectoryPath();
-      if (path == null) return;
+      final String? picked = await getDirectoryPath();
+      if (picked == null) return;
+      // The Windows picker returns backslashes, the rest of the app uses forward slashes.
+      final path = picked.replaceAll('\\', '/');
       final prefs = await SharedPreferences.getInstance();
       final allFolders = {..._availableFolders, path}.toList()..sort();
       await prefs.setStringList('all_known_folders', allFolders);
@@ -277,7 +284,9 @@ class _FoldersScreenState extends State<FoldersScreen> {
                       Text(
                         _manualMode
                             ? 'Only scanning selected folders'
-                            : 'Auto-scanning PLUMM folder on device',
+                            : Platform.isWindows
+                                ? 'Auto-scanning Music/PLUMM and Downloads/Plum'
+                                : 'Auto-scanning PLUMM folder on device',
                         style: const TextStyle(fontSize: 12, color: Colors.white38),
                       ),
                       const SizedBox(height: 12),
@@ -316,7 +325,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
                   else
                     ..._availableFolders.map((folder) {
                       final isSelected = _selectedFolders.contains(folder);
-                      final isDefault = folder == _defaultFolder;
+                      final isDefault = _defaultFolders.contains(folder);
                       return GestureDetector(
                         onTap: () {
                           setState(() {

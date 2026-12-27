@@ -8,7 +8,7 @@ class DeezerService {
 
   static Future<String?> getArtistImage(String artistName) async {
     final cached = await DatabaseHelper.getArtistImage(artistName);
- 
+
     if (cached != null) {
       return cached.isEmpty ? null : cached;
     }

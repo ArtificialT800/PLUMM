@@ -15,8 +15,12 @@ import 'package:plumm/database/database_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 import 'dart:async';
+
+const _historyKey = 'search_history';
+const _historyLimit = 7;
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -33,9 +37,40 @@ class _SearchScreenState extends State<SearchScreen> {
   List<MapEntry<String, List<SongModel>>> _albumResults = [];
   List<Map<String, dynamic>> _playlistResults = [];
   
+  List<String> _history = [];
+
   @override
   void initState() {
     super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_historyKey) ?? [];
+    if (!mounted) return;
+    setState(() => _history = saved.take(_historyLimit).toList());
+  }
+
+  Future<void> _saveHistory(List<String> history) async {
+    setState(() => _history = history);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_historyKey, history);
+  }
+
+  // Called on keyboard search and on opening a result, not on every keystroke.
+  void _remember([String? text]) {
+    final term = (text ?? _controller.text).trim();
+    if (term.isEmpty) return;
+    final others = _history.where((t) => t.toLowerCase() != term.toLowerCase());
+    _saveHistory([term, ...others].take(_historyLimit).toList());
+  }
+
+  void _runFromHistory(String term) {
+    _controller.text = term;
+    _controller.selection = TextSelection.collapsed(offset: term.length);
+    FocusScope.of(context).unfocus();
+    _search(term, context.read<PlayerController>().allSongs);
   }
   
   @override
@@ -115,6 +150,8 @@ class _SearchScreenState extends State<SearchScreen> {
               controller: _controller,
               onChanged: (q) => _search(q, context.read<PlayerController>().allSongs),
               autofocus: false,
+              textInputAction: TextInputAction.search,
+              onSubmitted: _remember,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Search songs, artists, albums..',
@@ -140,7 +177,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
 
           Expanded(
-            child: _query.isEmpty ? Center(
+            child: _query.isEmpty && _history.isNotEmpty ? _buildHistory() : _query.isEmpty ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -174,6 +211,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       isPlaying: isPlaying,
                       heroTag: 'artwork_${song.id}',
                       onTap: () {
+                        _remember();
                         final queue = _songResults.map((s) => Song.fromModel(s)).toList();
                         controller.loadSong(queue, _songResults.indexOf(song));
                         Navigator.push(context, SlideUpRoute(page: const NowPlayingScreen()));
@@ -187,14 +225,17 @@ class _SearchScreenState extends State<SearchScreen> {
                   const SizedBox(height: 8),
                   _sectionHeader('Artists'),
                   ..._artistResults.map((entry) => GestureDetector(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => GroupDetailScreen(
-                        name: entry.key,
-                        type: 'artist',
-                        songs: entry.value.map((s) => Song.fromModel(s)).toList(),
-                      )),
-                    ),
+                    onTap: () {
+                      _remember();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => GroupDetailScreen(
+                          name: entry.key,
+                          type: 'artist',
+                          songs: entry.value.map((s) => Song.fromModel(s)).toList(),
+                        )),
+                      );
+                    },
                     child: Container(
                       margin: const EdgeInsets.symmetric(vertical: 3),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -224,14 +265,17 @@ class _SearchScreenState extends State<SearchScreen> {
                   const SizedBox(height: 8),
                   _sectionHeader('Albums'),
                   ..._albumResults.map((entry) => GestureDetector(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => GroupDetailScreen(
-                        name: entry.key,
-                        type: 'album',
-                        songs: entry.value.map((s) => Song.fromModel(s)).toList(),
-                      )),
-                    ),
+                    onTap: () {
+                      _remember();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => GroupDetailScreen(
+                          name: entry.key,
+                          type: 'album',
+                          songs: entry.value.map((s) => Song.fromModel(s)).toList(),
+                        )),
+                      );
+                    },
                     child: Container(
                       margin: const EdgeInsets.symmetric(vertical: 3),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -259,15 +303,18 @@ class _SearchScreenState extends State<SearchScreen> {
                   const SizedBox(height: 8),
                   _sectionHeader('Playlists'),
                   ..._playlistResults.map((playlist) => GestureDetector(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => PlaylistDetailScreen(
-                        playlistId: playlist['ID'] as int,
-                        playlistName: playlist['Name'] as String,
-                        coverPath: playlist['Cover_path'] as String?,
-                        description: playlist['Description'] as String?,
-                      )),
-                    ),
+                    onTap: () {
+                      _remember();
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => PlaylistDetailScreen(
+                          playlistId: playlist['ID'] as int,
+                          playlistName: playlist['Name'] as String,
+                          coverPath: playlist['Cover_path'] as String?,
+                          description: playlist['Description'] as String?,
+                        )),
+                      );
+                    },
                     child: Container(
                       margin: const EdgeInsets.symmetric(vertical: 3),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -308,6 +355,35 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
   
+  Widget _buildHistory() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _sectionHeader('Recent'),
+            TextButton(
+              onPressed: () => _saveHistory([]),
+              child: const Text('Clear', style: TextStyle(color: Colors.white38, fontSize: 13)),
+            ),
+          ],
+        ),
+        ..._history.map((term) => ListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          leading: const Icon(Icons.history_rounded, color: Colors.white38, size: 20),
+          title: Text(term, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Colors.white)),
+          trailing: IconButton(
+            icon: const Icon(Icons.close_rounded, color: Colors.white24, size: 18),
+            onPressed: () => _saveHistory(_history.where((t) => t != term).toList()),
+          ),
+          onTap: () => _runFromHistory(term),
+        )),
+      ],
+    );
+  }
+
   Widget _sectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),

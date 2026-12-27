@@ -257,7 +257,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
           final line = _lines![index];
           final isActive = _synced && index == currentIdx;
           final isPast = _synced && index < currentIdx;
- 
+
           return GestureDetector(
             onTap: _synced && line.time != null
                 ? () {

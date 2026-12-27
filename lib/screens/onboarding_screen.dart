@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_selector/file_selector.dart';
+import 'dart:io';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -94,6 +95,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
   
   Future<void> _requestPermissionAndFinish() async {
+    // Windows needs no storage permission.
+    if (Platform.isWindows) {
+      await _finish();
+      return;
+    }
     final sdk = await getSdkVersion();
     final permission = sdk >= 33 ? Permission.audio : Permission.storage;
 

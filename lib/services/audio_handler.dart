@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:plumm/services/windows_library.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -93,6 +94,10 @@ class PlummAudioHandler extends BaseAudioHandler with SeekHandler {
 
   Future<Uri?> getArtworkUri(int songId) async {
     try {
+      if (Platform.isWindows) {
+        final path = await windowsArtworkPath(songId);
+        return path == null ? null : Uri.file(path);
+      }
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/artwork_$songId.jpg');
       if (!await file.exists()) {

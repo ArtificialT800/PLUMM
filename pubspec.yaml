@@ -29,6 +29,12 @@ dependencies:
   wakelock_plus: ^1.2.8
   flutter_media_delete: ^1.0.1
   cached_network_image: ^3.4.1
+  sqflite_common_ffi: 2.4.0
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_windows_audio: ^1.0.9
+  path_provider: ^2.1.6
+  path_provider_windows: ^2.3.0
+  package_info_plus: 9.0.1
 
 dev_dependencies:
   flutter_test:
