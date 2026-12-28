@@ -12,6 +12,7 @@ import 'package:plumm/database/database_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -22,6 +23,8 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final int _year = DateTime.now().year;
+  // Reads the version the app was built with, which comes from pubspec.yaml.
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
   
   @override
   Widget build(BuildContext context) {
@@ -175,11 +178,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => Navigator.push(context, SlideUpRoute(page: const CreditsScreen())),
           ),
 
-          _settingsTile(
-            icon: Icons.info_outline_rounded,
-            title: 'App Version',
-            subtitle: 'Version 0.0.9',
-            onTap: () {},
+          FutureBuilder<PackageInfo>(
+            future: _packageInfo,
+            builder: (context, snapshot) => _settingsTile(
+              icon: Icons.info_outline_rounded,
+              title: 'App Version',
+              subtitle: snapshot.hasData ? 'Version ${snapshot.data!.version}' : 'Version',
+              onTap: () {},
+            ),
           ),
           _settingsTile(
             icon: Icons.open_in_new_rounded,

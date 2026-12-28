@@ -1,7 +1,7 @@
 name: plumm
 description: "Local. Simple. Secure"
 publish_to: 'none'
-version: 1.0.1+1
+version: 1.0.2+4
 
 environment:
   sdk: ^3.11.1
@@ -29,6 +29,7 @@ dependencies:
   wakelock_plus: ^1.2.8
   flutter_media_delete: ^1.0.1
   cached_network_image: ^3.4.1
+  package_info_plus: 9.0.1
 
 dev_dependencies:
   flutter_test:
