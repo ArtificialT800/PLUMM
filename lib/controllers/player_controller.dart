@@ -82,7 +82,7 @@ class PlayerController extends ChangeNotifier {
 
       if (!_playRecorded && pos.inSeconds >= 5 && _queue.isNotEmpty) {
         _playRecorded = true;
-        DatabaseHelper.recordPlay(_queue[_currentIndex]).catchError((e) {
+        _recordPlay(_queue[_currentIndex]).catchError((e) {
           debugPrint('Record Play Error: $e');
         });
       }
@@ -224,6 +224,29 @@ class PlayerController extends ChangeNotifier {
         _genreCache[song.id] = await _resolveGenre(song);
       }));
     }
+    await DatabaseHelper.fillMissingGenres(_genreCache);
+  }
+
+  String? genreOf(int songId) => _genreCache[songId];
+
+  // The genre is looked up when the play is saved, so it does not matter whether
+  // the screen that built the queue filled it in.
+  Future<void> _recordPlay(Song song) async {
+    final genre = await _genreFor(song);
+    await DatabaseHelper.recordPlay(Song(id: song.id, title: song.title, artist: song.artist, assetPath: song.assetPath, genre: genre));
+  }
+
+  // Reads the genre now if the background pass has not reached this song yet.
+  Future<String?> _genreFor(Song song) async {
+    if (!_genreCache.containsKey(song.id)) {
+      for (final model in _allSongs.followedBy(_hiddenSongs)) {
+        if (model.id != song.id) continue;
+        final overrides = await DatabaseHelper.getAllGenreOverrides();
+        _genreCache[song.id] = overrides[song.id] ?? await _resolveGenre(model);
+        break;
+      }
+    }
+    return _genreCache.containsKey(song.id) ? _genreCache[song.id] : song.genre;
   }
 
   Future<String?> _resolveGenre(SongModel song) async {
@@ -246,7 +269,13 @@ class PlayerController extends ChangeNotifier {
   }
 
   void updateGenreOverride(int songId, String? genre) {
-    _genreCache[songId] = genre?.isEmpty == true ? null : genre;
+    if (genre == null || genre.isEmpty) {
+      // Forgotten rather than stored as empty, so the file's genre is read again.
+      _genreCache.remove(songId);
+      _resolveGenresInBackground();
+    } else {
+      _genreCache[songId] = genre;
+    }
     notifyListeners();
   }
 

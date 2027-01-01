@@ -142,7 +142,7 @@ class _AppSidebarState extends State<AppSidebar> {
                 onTap: () => widget.onSelectTab(3),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  child: Text('YOUR PLAYLISTS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: selected ? Colors.white : Colors.white54)),
+                  child: Text('YOUR LIBRARY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: selected ? Colors.white : Colors.white54)),
                 ),
               ),
             ),

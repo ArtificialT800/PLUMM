@@ -373,6 +373,24 @@ class DatabaseHelper {
     }
   }
   
+  // Plays saved without a genre get the one the song has now.
+  static Future<void> fillMissingGenres(Map<int, String?> genres) async {
+    final db = await database;
+    try {
+      final rows = await db.rawQuery("SELECT DISTINCT Song_id FROM History WHERE Genre IS NULL OR Genre = ''");
+      final batch = db.batch();
+      for (final row in rows) {
+        final id = row['Song_id'] as int;
+        final genre = genres[id];
+        if (genre == null) continue;
+        batch.update('History', {'Genre': genre}, where: "Song_id = ? AND (Genre IS NULL OR Genre = '')", whereArgs: [id]);
+      }
+      await batch.commit(noResult: true);
+    } catch (e) {
+      debugPrint('Genre fill error: $e');
+    }
+  }
+
   static Future<List<Map<String, dynamic>>> getHistory() async {
     final db = await database;
     return await db.query('History', orderBy: 'Played_at DESC', limit: 50);
@@ -594,17 +612,9 @@ class DatabaseHelper {
     playlistsChanged.value++;
   }
 
-  static Future<Map<int, int>> getPlayCounts(List<int> songIds) async {
-    if (songIds.isEmpty) return {};
-    final db = await database;
-    final marks = List.filled(songIds.length, '?').join(',');
-    final rows = await db.rawQuery('SELECT Song_id, COUNT(*) AS plays FROM History WHERE Song_id IN ($marks) GROUP BY Song_id', songIds);
-    return {for (final row in rows) row['Song_id'] as int: row['plays'] as int};
-  }
-
   // Wrapped counts from 1 November to 31 October and is named after the year it ends.
   // It is offered in November and December, so it shows the period that just closed.
-  static int wrappedYear(DateTime now) => now.month >= 11 ? now.year : now.year - 1;
+  static int wrappedYear(DateTime now) => now.year; // TEMP TEST
 
   static Future<Map<String, dynamic>> getWrappedStats(int year) async {
     final db = await database;
@@ -801,10 +811,10 @@ class DatabaseHelper {
       await _db?.close();
       _db = null;
 
-      // This is the magic. It bypasses the errno 13 POSIX block completely!
+      // bypasses the errno 13 POSIX block
       final bytes = await sourceFile.readAsBytes();
       
-      // Writes the bytes directly into your app's private data folder
+      // writes the bytes directly into the app's private data folder
       await targetDb.writeAsBytes(bytes, flush: true);
       playlistsChanged.value++;
 

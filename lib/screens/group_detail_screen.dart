@@ -9,7 +9,6 @@ import 'package:plumm/widgets/song_list_tile.dart';
 import 'package:plumm/widgets/cached_artwork.dart';
 import 'package:plumm/widgets/artist_avatar.dart';
 import 'package:plumm/widgets/detail_view.dart';
-import 'package:plumm/database/database_helper.dart';
 import 'package:plumm/widgets/mini_player.dart';
 import 'package:plumm/widgets/animated_equalizer.dart';
 import 'package:plumm/widgets/song_options_sheet.dart';
@@ -183,58 +182,36 @@ class _ArtistHeader extends StatelessWidget {
 
 // A wide window would stretch the photo into a thin strip and crop the face,
 // so it gets a round picture and a blurred backdrop, with the songs in columns.
-class _WideGroup extends StatefulWidget {
+class _WideGroup extends StatelessWidget {
   final String name;
   final bool isArtist;
   final List<Song> songs;
 
   const _WideGroup({required this.name, required this.isArtist, required this.songs});
 
-  @override
-  State<_WideGroup> createState() => _WideGroupState();
-}
-
-class _WideGroupState extends State<_WideGroup> {
-  Map<int, int> _plays = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPlays();
-  }
-
-  Future<void> _loadPlays() async {
-    final plays = await DatabaseHelper.getPlayCounts([for (final song in widget.songs) song.id]);
-    if (mounted) setState(() => _plays = plays);
-  }
-
   Widget _picture(double size) {
-    final songId = widget.songs.first.id;
-    if (widget.isArtist) return ArtistAvatar(artistName: widget.name, fallbackSongId: songId, size: size);
+    final songId = songs.first.id;
+    if (isArtist) return ArtistAvatar(artistName: name, fallbackSongId: songId, size: size);
     return CachedArtwork(songId: songId, size: size, borderRadius: AppTheme.radiusMedium);
   }
 
   @override
   Widget build(BuildContext context) {
     final library = context.watch<PlayerController>().allSongs;
-    final songs = widget.songs;
-    final played = _plays.values.fold(0, (sum, count) => sum + count);
     final subtitle = [
       '${songs.length} ${songs.length == 1 ? 'song' : 'songs'}',
-      if (played > 0) '$played ${played == 1 ? 'play' : 'plays'} by you',
       totalLength(songs, library),
     ].join(', ');
 
     return DetailView(
-      backdrop: widget.isArtist
-          ? ArtistAvatar(artistName: widget.name, fallbackSongId: songs.first.id, size: 32, circular: false, radius: 0)
+      backdrop: isArtist
+          ? ArtistAvatar(artistName: name, fallbackSongId: songs.first.id, size: 32, circular: false, radius: 0)
           : CachedArtwork(songId: songs.first.id, size: 32, borderRadius: 0),
       cover: _picture,
-      title: widget.name,
+      title: name,
       subtitle: subtitle,
       songs: songs,
-      showAlbum: widget.isArtist,
-      plays: _plays,
+      showAlbum: isArtist,
       onOptions: (song) => showSongOptionsSheet(context, song),
     );
   }

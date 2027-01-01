@@ -27,8 +27,6 @@ class DetailView extends StatefulWidget {
   final List<Song> songs;
   // The column after the title: the artist in a playlist, the album on an artist page.
   final bool showAlbum;
-  // Null leaves the plays column out.
-  final Map<int, int>? plays;
   final Widget? extraAction;
   final Widget? topAction;
   final String emptyMessage;
@@ -43,7 +41,6 @@ class DetailView extends StatefulWidget {
     this.description,
     required this.songs,
     this.showAlbum = false,
-    this.plays,
     this.extraAction,
     this.topAction,
     this.emptyMessage = 'No songs yet',
@@ -89,7 +86,7 @@ class _DetailViewState extends State<DetailView> {
     return PageGutter(builder: (context, gutter) => CustomScrollView(
       slivers: [
         SliverPersistentHeader(pinned: true, delegate: _HeaderDelegate(view: widget, search: _searchField(), gutter: gutter, onPlay: () => _playAll(), onShuffle: () => _playAll(shuffled: true))),
-        SliverPersistentHeader(pinned: true, delegate: _ColumnsDelegate(showAlbum: widget.showAlbum, showPlays: widget.plays != null, gutter: gutter)),
+        SliverPersistentHeader(pinned: true, delegate: _ColumnsDelegate(showAlbum: widget.showAlbum, gutter: gutter)),
         if (shown.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
@@ -109,7 +106,6 @@ class _DetailViewState extends State<DetailView> {
                     song: song,
                     isCurrent: controller.currentSong?.id == song.id,
                     second: widget.showAlbum ? (info?.album ?? '') : song.artist,
-                    plays: widget.plays == null ? null : (widget.plays![song.id] ?? 0),
                     length: _clock(info?.duration),
                     onTap: () => _play(song),
                     onOptions: () => widget.onOptions(song),
@@ -210,21 +206,36 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
         fit: StackFit.expand,
         children: [
           const ColoredBox(color: AppTheme.background),
+          // The tint sits inside the picture's clip and overhangs it. Drawn to the
+          // same edges, it only half covers the edge pixels at scales like 125%,
+          // and the bright picture shows through as a thin line.
           ClipRect(
-            child: RepaintBoundary(
-              child: ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36, tileMode: TileMode.clamp),
-                child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge, child: SizedBox(width: 32, height: 32, child: view.backdrop)),
-              ),
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [AppTheme.background.withOpacity(0.45), AppTheme.background.withOpacity(0.9)],
-              ),
+            child: Stack(
+              fit: StackFit.expand,
+              clipBehavior: Clip.none,
+              children: [
+                RepaintBoundary(
+                  child: ImageFiltered(
+                    imageFilter: ui.ImageFilter.blur(sigmaX: 36, sigmaY: 36, tileMode: TileMode.clamp),
+                    child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge, child: SizedBox(width: 32, height: 32, child: view.backdrop)),
+                  ),
+                ),
+                Positioned(
+                  left: -2,
+                  top: -2,
+                  right: -2,
+                  bottom: -2,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [AppTheme.background.withOpacity(0.45), AppTheme.background.withOpacity(0.9)],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           _layer(
@@ -319,7 +330,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
 }
 
 // The one set of column widths shared by the labels and the rows.
-Widget _columns({required Widget number, required Widget title, required Widget second, Widget? plays, required Widget length, required Widget options}) {
+Widget _columns({required Widget number, required Widget title, required Widget second, required Widget length, required Widget options}) {
   return Row(
     children: [
       SizedBox(width: 40, child: Center(child: number)),
@@ -327,7 +338,6 @@ Widget _columns({required Widget number, required Widget title, required Widget 
       Expanded(flex: 5, child: title),
       const SizedBox(width: 12),
       Expanded(flex: 3, child: second),
-      if (plays != null) SizedBox(width: 56, child: Align(alignment: Alignment.centerRight, child: plays)),
       SizedBox(width: 64, child: Align(alignment: Alignment.centerRight, child: length)),
       SizedBox(width: 48, child: Center(child: options)),
     ],
@@ -336,10 +346,9 @@ Widget _columns({required Widget number, required Widget title, required Widget 
 
 class _ColumnsDelegate extends SliverPersistentHeaderDelegate {
   final bool showAlbum;
-  final bool showPlays;
   final double gutter;
 
-  _ColumnsDelegate({required this.showAlbum, required this.showPlays, required this.gutter});
+  _ColumnsDelegate({required this.showAlbum, required this.gutter});
 
   @override
   double get maxExtent => 34;
@@ -348,7 +357,7 @@ class _ColumnsDelegate extends SliverPersistentHeaderDelegate {
   double get minExtent => 34;
 
   @override
-  bool shouldRebuild(_ColumnsDelegate oldDelegate) => oldDelegate.gutter != gutter || oldDelegate.showAlbum != showAlbum || oldDelegate.showPlays != showPlays;
+  bool shouldRebuild(_ColumnsDelegate oldDelegate) => oldDelegate.gutter != gutter || oldDelegate.showAlbum != showAlbum;
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
@@ -364,7 +373,6 @@ class _ColumnsDelegate extends SliverPersistentHeaderDelegate {
             number: const Text('#', style: style),
             title: const Text('Title', style: style),
             second: Text(showAlbum ? 'Album' : 'Artist', style: style),
-            plays: showPlays ? const Text('Plays', style: style) : null,
             length: const Text('Length', style: style),
             options: const SizedBox.shrink(),
           ),
@@ -379,12 +387,11 @@ class _TrackRow extends StatelessWidget {
   final Song song;
   final bool isCurrent;
   final String second;
-  final int? plays;
   final String length;
   final VoidCallback onTap;
   final VoidCallback onOptions;
 
-  const _TrackRow({required this.number, required this.song, required this.isCurrent, required this.second, required this.plays, required this.length, required this.onTap, required this.onOptions});
+  const _TrackRow({required this.number, required this.song, required this.isCurrent, required this.second, required this.length, required this.onTap, required this.onOptions});
 
   @override
   Widget build(BuildContext context) {
@@ -406,7 +413,6 @@ class _TrackRow extends StatelessWidget {
             ],
           ),
           second: Text(second, style: faint, maxLines: 1, overflow: TextOverflow.ellipsis),
-          plays: plays == null ? null : Text('$plays', style: faint),
           length: Text(length, style: faint),
           options: IconButton(icon: const Icon(Icons.more_vert_rounded, size: 18), color: Colors.white38, onPressed: onOptions, tooltip: 'More'),
         ),
