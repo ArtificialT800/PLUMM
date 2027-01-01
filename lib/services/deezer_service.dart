@@ -10,7 +10,7 @@ class DeezerService {
     final cached = await DatabaseHelper.getArtistImage(artistName);
 
     if (cached != null) {
-      return cached.isEmpty ? null : cached;
+      return cached.isEmpty ? null : cached.replaceFirst('/500x500-', '/1000x1000-');
     }
 
     final imageUrl = await _fetchFromDeezer(artistName);
@@ -26,7 +26,7 @@ class DeezerService {
     if (match != null) {
       final type = match.group(1)!;
       final md5 = match.group(2)!;
-      return 'https://cdns-images.dzcdn.net/images/$type/$md5/500x500-000000-80-0-0.jpg';
+      return 'https://cdns-images.dzcdn.net/images/$type/$md5/1000x1000-000000-80-0-0.jpg';
     }
     return url;
   }

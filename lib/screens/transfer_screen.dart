@@ -1,4 +1,5 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/utils/snack_bar_utils.dart';
 import 'package:plumm/utils/storage_paths.dart';
 import 'package:plumm/controllers/player_controller.dart';
@@ -325,14 +326,14 @@ class _TransferScreenState extends State<TransferScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
+      appBar: PageAppBar(AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const Text('WiFi Transfer',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-      ),
-      body: _resolving ? const Center(child: CircularProgressIndicator()) : ListView(
-        padding: const EdgeInsets.all(16),
+      )),
+      body: _resolving ? const Center(child: CircularProgressIndicator()) : PageGutter(builder: (context, gutter) => ListView(
+        padding: EdgeInsets.symmetric(horizontal: 16 + gutter, vertical: 16),
         children: [
           _destinationCard(),
           const SizedBox(height: 16),
@@ -348,7 +349,7 @@ class _TransferScreenState extends State<TransferScreen> {
           ],
           const SizedBox(height: 32),
         ],
-      ),
+      )),
     );
   }
 }

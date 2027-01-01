@@ -1,4 +1,5 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/database/database_helper.dart';
 import 'package:plumm/utils/date_utils.dart';
 import 'package:plumm/widgets/cached_artwork.dart';
@@ -39,20 +40,16 @@ class _MonthlyStatsScreenState extends State<MonthlyStatsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
+      appBar: PageAppBar(AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.keyboard_arrow_down, size: 32),
-          onPressed: () => Navigator.pop(context),
-        ),
         title: const Text('Monthly Stats', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-      ),
-      body: Column(
+      )),
+      body: PageGutter(builder: (context, gutter) => Column(
         children: [
           // month selector
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: EdgeInsets.fromLTRB(16 + gutter, 0, 16 + gutter, 16),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -116,7 +113,7 @@ class _MonthlyStatsScreenState extends State<MonthlyStatsScreen> {
                       ),
                     )
                   : ListView(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.symmetric(horizontal: 16 + gutter, vertical: 16),
                       children: [
                         // total plays card
                         Container(
@@ -208,7 +205,7 @@ class _MonthlyStatsScreenState extends State<MonthlyStatsScreen> {
                     ),
             ),
         ],
-      ),
+      )),
     );
   }
 }

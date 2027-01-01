@@ -39,6 +39,8 @@ class PlayerController extends ChangeNotifier {
   List<SongModel> _allSongs = [];
   bool _songsLoaded = false;
   List<SongModel> get allSongs => _allSongs;
+  List<SongModel> _hiddenSongs = [];
+  List<SongModel> get hiddenSongs => _hiddenSongs;
   bool get songsLoaded => _songsLoaded;
   bool _isManualSkip = false;
   final Map<int, String?> _genreCache = {};
@@ -98,8 +100,13 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _startTracking(Song song) {
-    _songStartTime = DateTime.now();
     _playRecorded = false;
+    _resumeTracking(song);
+  }
+
+  // Times the listening again after a pause without counting a new play.
+  void _resumeTracking(Song song) {
+    _songStartTime = DateTime.now();
     _trackingSong = song;
   }
 
@@ -141,6 +148,7 @@ class PlayerController extends ChangeNotifier {
           );
 
     final hiddenIds = await DatabaseHelper.getHiddenSongIds();
+    _hiddenSongs = songs.where((song) => hiddenIds.contains(song.id)).toList();
 
     _allSongs = songs.where((song) {
       final length = song.duration;
@@ -382,7 +390,7 @@ class PlayerController extends ChangeNotifier {
       await _saveListenDuration();
       await handler.pause();
     } else {
-      if (currentSong != null) _startTracking(currentSong!);
+      if (currentSong != null) _resumeTracking(currentSong!);
       await handler.play();
     }
   }
@@ -403,6 +411,8 @@ class PlayerController extends ChangeNotifier {
       await _saveListenDuration();
       await handler.pause();
       await player.seek(Duration.zero);
+      // Pressing play again replays the last song, which counts as a new play.
+      _playRecorded = false;
       return;
     }
 

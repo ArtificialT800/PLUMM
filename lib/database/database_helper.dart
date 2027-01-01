@@ -1,4 +1,5 @@
 import 'package:plumm/models/song.dart';
+import 'package:plumm/models/missing_track.dart';
 import 'package:plumm/utils/storage_paths.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -9,6 +10,9 @@ import 'dart:typed_data';
 
 class DatabaseHelper {
   static Database? _db;
+
+  // Goes up whenever a playlist or its songs change, so open lists can reload.
+  static final ValueNotifier<int> playlistsChanged = ValueNotifier<int>(0);
   
   static Future<Database> get database async {
     if (_db != null) return _db!;
@@ -21,13 +25,22 @@ class DatabaseHelper {
     return _db!;
   }
   
+  static const _missingTracksTable = '''
+    CREATE TABLE IF NOT EXISTS MissingTracks (
+      ID INTEGER PRIMARY KEY AUTOINCREMENT,
+      Playlist_id INTEGER NOT NULL,
+      Title TEXT NOT NULL,
+      Artist TEXT NOT NULL,
+      Added_at INTEGER NOT NULL)
+  ''';
+
   static Future<Database> _initDB() async {
     final dbPath = await getDatabasesPath();
     final path = p.join(dbPath, 'plumm.db');
 
     return await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE History (
@@ -86,6 +99,7 @@ class DatabaseHelper {
           hidden_at INTEGER NOT NULL
           )
         ''');
+        await db.execute(_missingTracksTable);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 3) {
@@ -138,6 +152,10 @@ class DatabaseHelper {
               hidden_at INTEGER NOT NULL
             )
           ''');
+        }
+
+        if (oldVersion < 10) {
+          await db.execute(_missingTracksTable);
         }
       },
     );
@@ -287,17 +305,14 @@ class DatabaseHelper {
     return results.first['lyrics'] as String?;
   }
   
+  // Both lyrics writes add the row if it is missing and then update it. The one
+  // statement form (ON CONFLICT DO UPDATE) fails on Android 10 and older.
   static Future<void> cacheLyrics(int songId, String lyrics) async {
     final db = await database;
-    await db.rawInsert('''
-      INSERT INTO LyricsCache (song_id, lyrics, cached_at, offset_ms)
-      VALUES (?, ?, ?, 0)
-      ON CONFLICT(song_id) DO UPDATE SET
-        lyrics = excluded.lyrics,
-        cached_at = excluded.cached_at
-    ''', [songId, lyrics, DateTime.now().millisecondsSinceEpoch]);
+    await db.insert('LyricsCache', {'song_id': songId, 'offset_ms': 0}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.update('LyricsCache', {'lyrics': lyrics, 'cached_at': DateTime.now().millisecondsSinceEpoch}, where: 'song_id = ?', whereArgs: [songId]);
   }
-  
+
   static Future<int> getLyricsOffset(int songId) async {
     final db = await database;
     final results = await db.query(
@@ -312,12 +327,8 @@ class DatabaseHelper {
 
   static Future<void> saveLyricsOffset(int songId, int offsetMs) async {
     final db = await database;
-    await db.rawInsert('''
-      INSERT INTO LyricsCache (song_id, lyrics, cached_at, offset_ms)
-      VALUES (?, NULL, ?, ?)
-      ON CONFLICT(song_id) DO UPDATE SET
-        offset_ms = excluded.offset_ms
-    ''', [songId, DateTime.now().millisecondsSinceEpoch, offsetMs]);
+    await db.insert('LyricsCache', {'song_id': songId, 'cached_at': DateTime.now().millisecondsSinceEpoch}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.update('LyricsCache', {'offset_ms': offsetMs}, where: 'song_id = ?', whereArgs: [songId]);
   }
 
   static Future<void> hideSong(int songId) async {
@@ -342,6 +353,7 @@ class DatabaseHelper {
   static Future<void> removeSongFromAllPlaylists(int songId) async {
     final db = await database;
     await db.delete('PlaylistSongs', where: 'Song_id = ?', whereArgs: [songId]);
+    playlistsChanged.value++;
   }
 
   static Future<void> recordPlay(Song song) async {
@@ -449,12 +461,14 @@ class DatabaseHelper {
 
   static Future<int> createPlaylist(String name, {String? description}) async {
     final db = await database;
-    return await db.insert('Playlists', {
+    final id = await db.insert('Playlists', {
       'Name': name,
       'Cover_path': null,
       'Description': description,
       'Created_at': DateTime.now().millisecondsSinceEpoch,
     });
+    playlistsChanged.value++;
+    return id;
   }
 
   static Future<void> updatePlaylist(int id,
@@ -466,6 +480,7 @@ class DatabaseHelper {
     if (description != null) updates['Description'] = description;
     if (updates.isEmpty) return;
     await db.update('Playlists', updates, where: 'ID = ?', whereArgs: [id]);
+    playlistsChanged.value++;
   }
 
   static Future<List<Map<String, dynamic>>> getPlaylists() async {
@@ -479,7 +494,7 @@ class DatabaseHelper {
     ''');
   }
 
-  static Future<void> addSongToPlaylist(int playlistId, Song song) async {
+  static Future<void> addSongToPlaylist(int playlistId, Song song, {int? addedAt}) async {
     final db = await database;
     await db.insert('PlaylistSongs', {
       'Playlist_id': playlistId,
@@ -487,8 +502,47 @@ class DatabaseHelper {
       'Title': song.title,
       'Artist': song.artist,
       'Asset_path': song.assetPath,
-      'Added_at': DateTime.now().millisecondsSinceEpoch,
+      'Added_at': addedAt ?? DateTime.now().millisecondsSinceEpoch,
     });
+    playlistsChanged.value++;
+  }
+
+  static Future<void> addMissingTracks(int playlistId, List<MissingTrack> tracks) async {
+    final db = await database;
+    final batch = db.batch();
+    for (final track in tracks) {
+      batch.insert('MissingTracks', {
+        'Playlist_id': playlistId,
+        'Title': track.title,
+        'Artist': track.artist,
+        'Added_at': track.addedAt,
+      });
+    }
+    await batch.commit(noResult: true);
+  }
+
+  static Future<List<MissingTrack>> getMissingTracks(int playlistId) async {
+    final db = await database;
+    final rows = await db.query('MissingTracks', where: 'Playlist_id = ?', whereArgs: [playlistId], orderBy: 'Added_at ASC');
+    return rows.map((row) => MissingTrack(
+      id: row['ID'] as int,
+      title: row['Title'] as String,
+      artist: row['Artist'] as String,
+      addedAt: row['Added_at'] as int,
+    )).toList();
+  }
+
+  static Future<void> removeMissingTrack(int id) async {
+    final db = await database;
+    await db.delete('MissingTracks', where: 'ID = ?', whereArgs: [id]);
+  }
+
+  // Puts the picked song where the missing track was, without adding it twice.
+  static Future<void> resolveMissingTrack(int playlistId, MissingTrack track, Song song) async {
+    final db = await database;
+    final existing = await db.query('PlaylistSongs', columns: ['ID'], where: 'Playlist_id = ? AND Song_id = ?', whereArgs: [playlistId, song.id]);
+    if (existing.isEmpty) await addSongToPlaylist(playlistId, song, addedAt: track.addedAt);
+    await removeMissingTrack(track.id!);
   }
 
   static Future<List<Song>> getPlaylistSongs(int playlistId) async {
@@ -514,6 +568,8 @@ class DatabaseHelper {
     final db = await database;
     await db.delete('Playlists', where: 'ID = ?', whereArgs: [playlistId]);
     await db.delete('PlaylistSongs', where: 'Playlist_id = ?', whereArgs: [playlistId]);
+    await db.delete('MissingTracks', where: 'Playlist_id = ?', whereArgs: [playlistId]);
+    playlistsChanged.value++;
   }
 
   static Future<void> removeSongFromPlaylist(int playlistId, int songId) async {
@@ -523,6 +579,7 @@ class DatabaseHelper {
       where: 'Playlist_id = ? AND Song_id = ?',
       whereArgs: [playlistId, songId],
     );
+    playlistsChanged.value++;
   }
 
   static Future<void> deleteSongCompletely(int songId) async {
@@ -534,12 +591,25 @@ class DatabaseHelper {
       await txn.delete('SongTagOverrides', where: 'song_id = ?', whereArgs: [songId]);
       await txn.delete('HiddenSongs', where: 'song_id = ?', whereArgs: [songId]);
     });
+    playlistsChanged.value++;
   }
+
+  static Future<Map<int, int>> getPlayCounts(List<int> songIds) async {
+    if (songIds.isEmpty) return {};
+    final db = await database;
+    final marks = List.filled(songIds.length, '?').join(',');
+    final rows = await db.rawQuery('SELECT Song_id, COUNT(*) AS plays FROM History WHERE Song_id IN ($marks) GROUP BY Song_id', songIds);
+    return {for (final row in rows) row['Song_id'] as int: row['plays'] as int};
+  }
+
+  // Wrapped counts from 1 November to 31 October and is named after the year it ends.
+  // It is offered in November and December, so it shows the period that just closed.
+  static int wrappedYear(DateTime now) => now.month >= 11 ? now.year : now.year - 1;
 
   static Future<Map<String, dynamic>> getWrappedStats(int year) async {
     final db = await database;
-    final startOfYear = DateTime(year).millisecondsSinceEpoch;
-    final endOfYear = DateTime(year + 1).millisecondsSinceEpoch;
+    final startOfYear = DateTime(year - 1, 11).millisecondsSinceEpoch;
+    final endOfYear = DateTime(year, 11).millisecondsSinceEpoch;
 
     final totalSeconds = Sqflite.firstIntValue(await db.rawQuery(
           'SELECT SUM(Duration_listened) FROM History WHERE Played_at >= ? AND Played_at < ?',
@@ -571,11 +641,11 @@ class DatabaseHelper {
       LIMIT 5
     ''', [startOfYear, endOfYear]);
 
-    final topGenres = await getTopGenres(limit: 5, startMs: startOfYear);
+    final topGenres = await getTopGenres(limit: 5, startMs: startOfYear, endMs: endOfYear);
 
     final monthlyPlays = await db.rawQuery('''
       SELECT
-        CAST(strftime('%m', datetime(Played_at/1000, 'unixepoch')) AS INTEGER) as month,
+        CAST(strftime('%m', datetime(Played_at/1000, 'unixepoch', 'localtime')) AS INTEGER) as month,
         COUNT(*) as play_count
       FROM History
       WHERE Played_at >= ? AND Played_at < ?
@@ -624,8 +694,8 @@ class DatabaseHelper {
   }) async {
     final db = await database;
     final where = (startMs != null && endMs != null)
-        ? 'WHERE Genre IS NOT NULL AND Genre != "" AND Duration_listened >= 5 AND Played_at >= $startMs AND Played_at < $endMs'
-        : 'WHERE Genre IS NOT NULL AND Genre != "" AND Duration_listened >= 5';
+        ? "WHERE Genre IS NOT NULL AND Genre != '' AND Duration_listened >= 5 AND Played_at >= $startMs AND Played_at < $endMs"
+        : "WHERE Genre IS NOT NULL AND Genre != '' AND Duration_listened >= 5";
     return await db.rawQuery('''
       SELECT Genre, COUNT(*) as play_count
       FROM History
@@ -710,6 +780,7 @@ class DatabaseHelper {
       await _db?.close();
       _db = null;
       await backup.copy(p.join(dbPath, 'plumm.db'));
+      playlistsChanged.value++;
       return true;
     } catch (e) {
       debugPrint('DB restore failed: $e');
@@ -735,6 +806,7 @@ class DatabaseHelper {
       
       // Writes the bytes directly into your app's private data folder
       await targetDb.writeAsBytes(bytes, flush: true);
+      playlistsChanged.value++;
 
       return true;
     } catch (e) {

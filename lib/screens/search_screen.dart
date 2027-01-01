@@ -1,3 +1,4 @@
+import 'package:plumm/utils/desktop_route.dart';
 import 'package:plumm/theme.dart';
 import 'package:plumm/models/song.dart';
 import 'package:plumm/controllers/player_controller.dart';
@@ -7,6 +8,8 @@ import 'package:plumm/widgets/animated_equalizer.dart';
 import 'package:plumm/widgets/song_option_tile.dart';
 import 'package:plumm/widgets/song_options_sheet.dart';
 import 'package:plumm/utils/slide_up_route.dart';
+import 'package:plumm/utils/desktop.dart';
+import 'package:plumm/utils/keyboard_shortcuts.dart';
 import 'package:plumm/screens/now_playing_screen.dart';
 import 'package:plumm/screens/group_detail_screen.dart';
 import 'package:plumm/screens/playlist_detail_screen.dart';
@@ -142,12 +145,13 @@ class _SearchScreenState extends State<SearchScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      body: Column(
+      body: PageGutter(builder: (context, gutter) => Column(
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 16, 16, 12),
+            padding: EdgeInsets.fromLTRB(16 + gutter, MediaQuery.of(context).padding.top + 16, 16 + gutter, 12),
             child: TextField(
               controller: _controller,
+              focusNode: searchFocusNode,
               onChanged: (q) => _search(q, context.read<PlayerController>().allSongs),
               autofocus: false,
               textInputAction: TextInputAction.search,
@@ -177,7 +181,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
 
           Expanded(
-            child: _query.isEmpty && _history.isNotEmpty ? _buildHistory() : _query.isEmpty ? Center(
+            child: _query.isEmpty && _history.isNotEmpty ? _buildHistory(gutter) : _query.isEmpty ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -198,7 +202,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ],
               ),
             ) : ListView(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              padding: EdgeInsets.fromLTRB(12 + gutter, 0, 12 + gutter, 24),
               children: [
                 
                 if (_songResults.isNotEmpty) ...[
@@ -229,7 +233,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       _remember();
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (context) => GroupDetailScreen(
+                        desktopRoute(GroupDetailScreen(
                           name: entry.key,
                           type: 'artist',
                           songs: entry.value.map((s) => Song.fromModel(s)).toList(),
@@ -269,7 +273,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       _remember();
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (context) => GroupDetailScreen(
+                        desktopRoute(GroupDetailScreen(
                           name: entry.key,
                           type: 'album',
                           songs: entry.value.map((s) => Song.fromModel(s)).toList(),
@@ -307,12 +311,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       _remember();
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (context) => PlaylistDetailScreen(
+                        desktopRoute(PlaylistDetailScreen(
                           playlistId: playlist['ID'] as int,
                           playlistName: playlist['Name'] as String,
                           coverPath: playlist['Cover_path'] as String?,
                           description: playlist['Description'] as String?,
-                        )),
+                        ), openPlaylistId: playlist['ID'] as int),
                       );
                     },
                     child: Container(
@@ -323,7 +327,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                             child: playlist['Cover_path'] != null
-                                ? Image.file(File(playlist['Cover_path'] as String), width: 48, height: 48, fit: BoxFit.cover)
+                                ? Image.file(File(playlist['Cover_path'] as String), width: 48, height: 48, fit: BoxFit.cover, cacheHeight: (48 * MediaQuery.devicePixelRatioOf(context) * 1.5).ceil())
                                 : Container(
                                     width: 48, height: 48,
                                     decoration: BoxDecoration(
@@ -351,13 +355,13 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
   
-  Widget _buildHistory() {
+  Widget _buildHistory(double gutter) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+      padding: EdgeInsets.fromLTRB(12 + gutter, 0, 12 + gutter, 24),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

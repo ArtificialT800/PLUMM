@@ -1,4 +1,5 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/utils/snack_bar_utils.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/database/database_helper.dart';
@@ -25,17 +26,12 @@ class _HiddenSongsScreenState extends State<HiddenSongsScreen> {
   }
   
   Future<void> _load() async {
-    final hiddenIds = await DatabaseHelper.getHiddenSongIds();
-    final allSongs = context.read<PlayerController>().allSongs;
-
-    // allSongs already filters hidden ones out — need to get them from full scan
-    final audioQuery = OnAudioQuery();
-    final allScanned = await audioQuery.querySongs();
-    final hidden = allScanned.where((s) => hiddenIds.contains(s.id)).toList();
+    final controller = context.read<PlayerController>();
+    await controller.loadAllSongs();
 
     if (!mounted) return;
     setState(() {
-      _hiddenSongs = hidden;
+      _hiddenSongs = List.of(controller.hiddenSongs);
       _loading = false;
     });
   }
@@ -52,11 +48,11 @@ class _HiddenSongsScreenState extends State<HiddenSongsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
+      appBar: PageAppBar(AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const Text('Hidden Songs', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-      ),
+      )),
       body: _loading ? const Center(child: CircularProgressIndicator()) : _hiddenSongs.isEmpty ? const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -69,8 +65,8 @@ class _HiddenSongsScreenState extends State<HiddenSongsScreen> {
                 style: TextStyle(color: Colors.white24, fontSize: 13)),
           ],
         ),
-      ) : ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ) : PageGutter(builder: (context, gutter) => ListView.builder(
+        padding: EdgeInsets.symmetric(horizontal: 12 + gutter, vertical: 8),
         itemCount: _hiddenSongs.length,
         itemBuilder: (context, index) {
           final song = _hiddenSongs[index];
@@ -104,7 +100,7 @@ class _HiddenSongsScreenState extends State<HiddenSongsScreen> {
             ),
           );
         },
-      ),  
+      )),
     );
   }
 }

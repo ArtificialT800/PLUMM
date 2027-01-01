@@ -28,7 +28,9 @@ class CachedArtwork extends StatelessWidget {
   );
 
   Widget _windowsArtwork(BuildContext context) {
-    final cacheWidth = size.isFinite ? (size * MediaQuery.devicePixelRatioOf(context)).round() : null;
+    // Only the height is fixed when decoding, so a wide cover cropped to a square
+    // keeps enough pixels and stays sharp.
+    final cacheHeight = size.isFinite ? (size * MediaQuery.devicePixelRatioOf(context)).ceil() : null;
     return FutureBuilder<String?>(
       key: ValueKey(songId),
       future: windowsArtworkPath(songId),
@@ -43,7 +45,7 @@ class CachedArtwork extends StatelessWidget {
             width: size,
             height: size,
             fit: BoxFit.cover,
-            cacheWidth: cacheWidth,
+            cacheHeight: cacheHeight,
             errorBuilder: (context, error, stackTrace) => _placeholder(),
           ),
         );
@@ -63,7 +65,7 @@ class CachedArtwork extends StatelessWidget {
       artworkQuality: FilterQuality.high,
       artworkFit: BoxFit.cover,
       artworkBorder: BorderRadius.circular(borderRadius),
-      size: size.isFinite && size > 100 ? 500 : 200,
+      size: !size.isFinite ? 1000 : size > 100 ? 500 : 200,
       quality: 100,
       nullArtworkWidget: _placeholder(),
     ));

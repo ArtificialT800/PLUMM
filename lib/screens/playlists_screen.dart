@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'package:plumm/utils/desktop_route.dart';
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/models/song.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/database/database_helper.dart';
@@ -27,11 +30,13 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
   List<Map<String, dynamic>> _playlists = [];
   PlayerController? _playerController;
   int _lastPlaylistVersion = 0;
+  Timer? _reload;
 
   @override
   void initState() {
     super.initState();
     _loadPlaylists();
+    DatabaseHelper.playlistsChanged.addListener(_onDatabaseChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _playerController = context.read<PlayerController>();
@@ -49,9 +54,17 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
     }
   }
 
+  // Keeps the song counts right when a playlist is edited from somewhere else.
+  void _onDatabaseChange() {
+    _reload?.cancel();
+    _reload = Timer(const Duration(milliseconds: 250), _loadPlaylists);
+  }
+
   @override
   void dispose() {
     _playerController?.removeListener(_onControllerUpdate);
+    DatabaseHelper.playlistsChanged.removeListener(_onDatabaseChange);
+    _reload?.cancel();
     super.dispose();
   }
 
@@ -488,7 +501,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
+      appBar: PageAppBar(AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const Text('Playlists', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
@@ -503,8 +516,8 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
             icon: const Icon(Icons.add, color: AppTheme.primary, size: 28),
           ),
         ],
-      ),
-      body: Column(
+      )),
+      body: PageGutter(builder: (context, gutter) => Column(
         children: [
           Expanded(
             child: _playlists.isEmpty
@@ -525,7 +538,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
                     color: AppTheme.primary,
                     backgroundColor: AppTheme.surface,
                     child: ListView.builder(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.symmetric(horizontal: 16 + gutter, vertical: 16),
                       itemCount: _playlists.length,
                       itemBuilder: (context, index) {
                         final playlist = _playlists[index];
@@ -533,15 +546,13 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
                           onTap: () async {
                             await Navigator.push(
                               context,
-                              MaterialPageRoute(
-                                builder: (context) => PlaylistDetailScreen(
+                              desktopRoute(PlaylistDetailScreen(
                                   playlistId: playlist['ID'] as int,
                                   playlistName: playlist['Name'] as String,
                                   coverPath: playlist['Cover_path'] as String?,
                                   description: playlist['Description'] as String?,
                                   onUpdated: _loadPlaylists,
-                                ),
-                              ),
+                                ), openPlaylistId: playlist['ID'] as int),
                             );
                             await _loadPlaylists();
                           },
@@ -611,7 +622,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
                   ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

@@ -1,4 +1,6 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
+import 'package:plumm/utils/keyboard_shortcuts.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/screens/onboarding_screen.dart';
 import 'package:plumm/screens/song_list_screen.dart';
@@ -15,6 +17,8 @@ import 'dart:io';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows) await _initWindows();
+  // Flutter keeps up to 100 MB of decoded pictures by default.
+  if (Platform.isWindows) PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20;
 
   PlummAudioHandler? audioHandler;
   try {
@@ -38,6 +42,7 @@ Future<void> main() async {
     return;
   }
   final PlummAudioHandler handler = audioHandler;
+  if (Platform.isWindows) installKeyboardShortcuts(navigatorKey);
 
   final prefs = await SharedPreferences.getInstance();
   final bool onboardingDone = prefs.getBool('onboarding_complete') ?? false;
@@ -78,6 +83,8 @@ class _AudioInitErrorApp extends StatelessWidget {
   }
 }
 
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 class MyApp extends StatelessWidget {
   final PlummAudioHandler audioHandler;
   final bool onboardingDone;
@@ -97,9 +104,14 @@ class MyApp extends StatelessWidget {
       child: MaterialApp(
         title: 'PLUMM',
         debugShowCheckedModeBanner: false,
+        navigatorKey: navigatorKey,
+        scrollBehavior: Platform.isWindows ? const DesktopScrollBehavior() : null,
         theme: ThemeData.dark().copyWith(
           scaffoldBackgroundColor: AppTheme.background,
           colorScheme: const ColorScheme.dark(primary: AppTheme.primary),
+          actionIconTheme: ActionIconThemeData(backButtonIconBuilder: (context) => const Icon(Icons.arrow_back_rounded)),
+          // Stops app bars turning a lighter purple once a list scrolls under them.
+          appBarTheme: Platform.isWindows ? const AppBarTheme(scrolledUnderElevation: 0) : null,
         ),
         home: onboardingDone ? SongListScreen(userName: userName) : const OnboardingScreen(),
       ),

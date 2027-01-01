@@ -1,12 +1,15 @@
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/models/song.dart';
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/screens/now_playing_screen.dart';
 import 'package:plumm/screens/lyrics_screen.dart';
 import 'package:plumm/utils/slide_up_route.dart';
 import 'package:plumm/widgets/song_list_tile.dart';
 import 'package:plumm/widgets/cached_artwork.dart';
 import 'package:plumm/widgets/artist_avatar.dart';
+import 'package:plumm/widgets/detail_view.dart';
+import 'package:plumm/database/database_helper.dart';
 import 'package:plumm/widgets/mini_player.dart';
 import 'package:plumm/widgets/animated_equalizer.dart';
 import 'package:plumm/widgets/song_options_sheet.dart';
@@ -27,25 +30,30 @@ class GroupDetailScreen extends StatelessWidget {
     final currentSongId = context.select<PlayerController, int?>((c) => c.currentSong?.id);
     final isArtist = type == 'artist';
 
+    if (isWideLayout(context)) {
+      return Scaffold(
+        backgroundColor: AppTheme.background,
+        body: _WideGroup(name: name, isArtist: isArtist, songs: songs),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: Column(
         children: [
           Expanded(
-            child: CustomScrollView(
+            child: PageGutter(builder: (context, gutter) => CustomScrollView(
               slivers: [
                 if (isArtist)
-                  SliverToBoxAdapter(
-                    child: _ArtistHeader(name: name, fallbackSongId: songs.first.id),
-                  )
+                  SliverToBoxAdapter(child: _ArtistHeader(name: name, fallbackSongId: songs.first.id))
                 else
                   SliverToBoxAdapter(
                     child: SafeArea(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+                        padding: EdgeInsets.fromLTRB(8 + gutter, 8, 16 + gutter, 0),
                         child: Row(
                           children: [
-                            IconButton(icon: const Icon(Icons.keyboard_arrow_down, size: 32), onPressed: () => Navigator.pop(context)),
+                            const BackButton(),
                             const SizedBox(width: 4),
                             Expanded(
                               child: Column(
@@ -63,7 +71,7 @@ class GroupDetailScreen extends StatelessWidget {
                   ),
 
                 SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: EdgeInsets.symmetric(horizontal: 12 + gutter),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
@@ -85,7 +93,7 @@ class GroupDetailScreen extends StatelessWidget {
                 ),
                 const SliverToBoxAdapter(child: SizedBox(height: 16)),
               ],
-            ),
+            )),
           ),
           const MiniPlayer(),
         ],
@@ -136,11 +144,7 @@ class _ArtistHeader extends StatelessWidget {
           Positioned(
             top: topPadding + 8,
             left: 4,
-            child: IconButton(
-              icon: const Icon(Icons.keyboard_arrow_down,
-                  size: 32, color: Colors.white),
-              onPressed: () => Navigator.pop(context),
-            ),
+            child: const BackButton(color: Colors.white),
           ),
 
           Positioned(
@@ -173,6 +177,65 @@ class _ArtistHeader extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// A wide window would stretch the photo into a thin strip and crop the face,
+// so it gets a round picture and a blurred backdrop, with the songs in columns.
+class _WideGroup extends StatefulWidget {
+  final String name;
+  final bool isArtist;
+  final List<Song> songs;
+
+  const _WideGroup({required this.name, required this.isArtist, required this.songs});
+
+  @override
+  State<_WideGroup> createState() => _WideGroupState();
+}
+
+class _WideGroupState extends State<_WideGroup> {
+  Map<int, int> _plays = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPlays();
+  }
+
+  Future<void> _loadPlays() async {
+    final plays = await DatabaseHelper.getPlayCounts([for (final song in widget.songs) song.id]);
+    if (mounted) setState(() => _plays = plays);
+  }
+
+  Widget _picture(double size) {
+    final songId = widget.songs.first.id;
+    if (widget.isArtist) return ArtistAvatar(artistName: widget.name, fallbackSongId: songId, size: size);
+    return CachedArtwork(songId: songId, size: size, borderRadius: AppTheme.radiusMedium);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final library = context.watch<PlayerController>().allSongs;
+    final songs = widget.songs;
+    final played = _plays.values.fold(0, (sum, count) => sum + count);
+    final subtitle = [
+      '${songs.length} ${songs.length == 1 ? 'song' : 'songs'}',
+      if (played > 0) '$played ${played == 1 ? 'play' : 'plays'} by you',
+      totalLength(songs, library),
+    ].join(', ');
+
+    return DetailView(
+      backdrop: widget.isArtist
+          ? ArtistAvatar(artistName: widget.name, fallbackSongId: songs.first.id, size: 32, circular: false, radius: 0)
+          : CachedArtwork(songId: songs.first.id, size: 32, borderRadius: 0),
+      cover: _picture,
+      title: widget.name,
+      subtitle: subtitle,
+      songs: songs,
+      showAlbum: widget.isArtist,
+      plays: _plays,
+      onOptions: (song) => showSongOptionsSheet(context, song),
     );
   }
 }

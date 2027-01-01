@@ -1,4 +1,5 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/utils/snack_bar_utils.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/utils/storage_paths.dart';
@@ -260,15 +261,15 @@ class _FoldersScreenState extends State<FoldersScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
+      appBar: PageAppBar(AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const Text('Music Folders', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-      ),
+      )),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
+          : PageGutter(builder: (context, gutter) => ListView(
+              padding: EdgeInsets.symmetric(horizontal: 16 + gutter, vertical: 16),
               children: [
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -448,7 +449,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
                   ),
                 ),
               ],
-            ),
+            )),
     );
   }
   

@@ -1,4 +1,5 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/utils/snack_bar_utils.dart';
 import 'package:plumm/utils/slide_up_route.dart';
 import 'package:plumm/utils/storage_paths.dart';
@@ -30,13 +31,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
+      appBar: PageAppBar(AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      )),
+      body: PageGutter(builder: (context, gutter) => ListView(
+        padding: EdgeInsets.symmetric(horizontal: 16 + gutter, vertical: 16),
         children: [
           _sectionHeader('Stats'),
           if (DateTime.now().month >= 11)
@@ -197,7 +198,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

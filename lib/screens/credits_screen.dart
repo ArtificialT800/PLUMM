@@ -1,4 +1,5 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/utils/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,17 +14,13 @@ class CreditsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
+      appBar: PageAppBar(AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
         title: const Text('Credits', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
+      )),
+      body: PageGutter(builder: (context, gutter) => ListView(
+        padding: EdgeInsets.symmetric(horizontal: 24 + gutter, vertical: 24),
         children: [
           // App identity
           Center(
@@ -55,7 +52,7 @@ class CreditsScreen extends StatelessWidget {
           const SizedBox(height: 12),
           _specialThanksCard(),
         ],
-      ),
+      )),
     );
   }
 

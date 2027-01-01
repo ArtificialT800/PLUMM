@@ -9,6 +9,10 @@ import 'package:plumm/widgets/mini_player.dart';
 import 'package:plumm/widgets/song_option_tile.dart';
 import 'package:plumm/widgets/song_options_sheet.dart';
 import 'package:plumm/utils/slide_up_route.dart';
+import 'package:plumm/utils/desktop.dart';
+import 'package:plumm/utils/desktop_route.dart';
+import 'package:plumm/widgets/sidebar.dart';
+import 'package:plumm/utils/keyboard_shortcuts.dart';
 import 'package:plumm/screens/now_playing_screen.dart';
 import 'package:plumm/screens/home_screen.dart';
 import 'package:plumm/screens/search_screen.dart';
@@ -32,6 +36,14 @@ class SongListScreen extends StatefulWidget {
   State<SongListScreen> createState() => _SongListScreenState();
 }
 
+const _destinations = [
+  (icon: Icons.home_outlined, selected: Icons.home_rounded, label: 'Home'),
+  (icon: Icons.music_note_outlined, selected: Icons.music_note, label: 'Songs'),
+  (icon: Icons.search_outlined, selected: Icons.search_rounded, label: 'Search'),
+  (icon: Icons.queue_music_outlined, selected: Icons.queue_music, label: 'Playlists'),
+  (icon: Icons.settings_outlined, selected: Icons.settings, label: 'Settings'),
+];
+
 class _SongListScreenState extends State<SongListScreen> {
   List<SongModel> _songs = [];
   List<SongModel> _filtered = [];
@@ -43,12 +55,15 @@ class _SongListScreenState extends State<SongListScreen> {
   final Map<int, Widget> _builtScreens = {};
   final ScrollController _songsScrollController = ScrollController();
   Future<void> Function()? _homeRefresh;
+  // Keeps the pages alive when resizing moves them in or out of the sidebar row.
+  final GlobalKey _pagesKey = GlobalKey();
   PlayerController? _controller;
   
   @override
   void initState() {
     super.initState();
     _userName = widget.userName;
+    tabRequest.addListener(_onTabRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final controller = context.read<PlayerController>();
       _controller = controller;
@@ -77,10 +92,37 @@ class _SongListScreenState extends State<SongListScreen> {
   @override
   void dispose() {
     _controller?.removeListener(_onControllerUpdated);
+    tabRequest.removeListener(_onTabRequest);
     _songsScrollController.dispose();
     super.dispose();
   }
   
+  void _onTabRequest() {
+    final tab = tabRequest.value;
+    if (tab != null && tab != _currentNavIndex) _selectTab(tab);
+  }
+
+  // Picking the current tab again refreshes Home or scrolls Songs to the top.
+  void _selectTab(int index) {
+    if (index == _currentNavIndex) {
+      if (index == 0) {
+        _homeRefresh?.call();
+      } else if (index == 1) {
+        if (_songsScrollController.hasClients) {
+          _songsScrollController.animateTo(
+            0,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
+      }
+      return;
+    }
+    // A text field on the tab being left must not keep receiving keys.
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _currentNavIndex = index);
+  }
+
   Widget _getScreen(int index) {
     if (index == 1) return _buildLibrary();
 
@@ -198,7 +240,9 @@ class _SongListScreenState extends State<SongListScreen> {
   }
   
   Widget _buildLibrary() {
-    return CustomScrollView(
+    // Read here because select cannot be called inside the layout builder below.
+    final currentSongId = context.select<PlayerController, int?>((c) => c.currentSong?.id);
+    return PageGutter(builder: (context, gutter) => CustomScrollView(
       controller: _songsScrollController,
       slivers: [
         SliverAppBar(
@@ -214,7 +258,7 @@ class _SongListScreenState extends State<SongListScreen> {
           toolbarHeight: kToolbarHeight,
           titleSpacing: 0,
           title: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+            padding: EdgeInsets.fromLTRB(16 + gutter, 0, 4 + gutter, 0),
             child: Row(
               children: [
                 Text(
@@ -245,7 +289,7 @@ class _SongListScreenState extends State<SongListScreen> {
           toolbarHeight: 48,
           titleSpacing: 0,
           title: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: EdgeInsets.fromLTRB(16 + gutter, 0, 16 + gutter, 12),
             child: Row(
               children: [
                 _libraryTabBtn('Songs', 0),
@@ -257,15 +301,18 @@ class _SongListScreenState extends State<SongListScreen> {
             ),
           ),
         ),
-        switch (_libraryTab) {
-          0 => _buildSongsSliver(),
-          1 => _buildGroupedSliver(_artistGroups, 'artist'),
-          2 => _buildGroupedSliver(_albumGroups, 'album'),
-          _ => const SliverToBoxAdapter(child: SizedBox()),
-        },
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          sliver: switch (_libraryTab) {
+            0 => _buildSongsSliver(currentSongId),
+            1 => _buildGroupedSliver(_artistGroups, 'artist'),
+            2 => _buildGroupedSliver(_albumGroups, 'album'),
+            _ => const SliverToBoxAdapter(child: SizedBox()),
+          },
+        ),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
       ],
-    );
+    ));
   }
   
   Widget _libraryTabBtn(String label, int index) {
@@ -334,10 +381,9 @@ class _SongListScreenState extends State<SongListScreen> {
     );
   }
 
-  Widget _buildSongsSliver() {
+  Widget _buildSongsSliver(int? currentSongId) {
     if (_filtered.isEmpty) return SliverToBoxAdapter(child: _emptyLibraryCard());
     final controller = context.read<PlayerController>();
-    final currentSongId = context.select<PlayerController, int?>((c) => c.currentSong?.id);
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
       sliver: SliverList(
@@ -379,7 +425,7 @@ class _SongListScreenState extends State<SongListScreen> {
         return GestureDetector(
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => GroupDetailScreen(
+            desktopRoute(GroupDetailScreen(
               name: name,
               type: type,
               songs: songs.map((s) => Song.fromModel(s)).toList(),
@@ -438,8 +484,8 @@ class _SongListScreenState extends State<SongListScreen> {
         body: Shimmer.fromColors(
           baseColor: AppTheme.surface,
           highlightColor: Colors.white10,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 16, 16, 24),
+          child: PageGutter(builder: (context, gutter) => SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(16 + gutter, MediaQuery.of(context).padding.top + 16, 16 + gutter, 24),
             physics: const NeverScrollableScrollPhysics(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -529,69 +575,39 @@ class _SongListScreenState extends State<SongListScreen> {
                 ),
               ],
             ),
-          ),
+          )),
         ),
       );
     }
     
+    final wide = isWideLayout(context);
+    final pages = IndexedStack(key: _pagesKey, index: _currentNavIndex, children: List.generate(5, (i) => _getScreen(i)));
+
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: Column(
         children: [
           Expanded(
-            child: IndexedStack(index: _currentNavIndex, children: List.generate(5, (i) => _getScreen(i))),
+            child: !wide ? pages : Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppSidebar(currentTab: _currentNavIndex, onSelectTab: _selectTab),
+                Expanded(child: pages),
+              ],
+            ),
           ),
+          if (wide) const SizedBox(height: 8),
           const MiniPlayer(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: wide ? null : NavigationBar(
         backgroundColor: AppTheme.surface,
         indicatorColor: AppTheme.primary.withOpacity(0.3),
         selectedIndex: _currentNavIndex,
-        onDestinationSelected: (index) {
-          if (index == _currentNavIndex) {
-            if (index == 0) {
-              _homeRefresh?.call();
-              
-            } else if (index == 1) {
-              if (_songsScrollController.hasClients) {
-                _songsScrollController.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeOut,
-                );
-              }
-            }
-            return;
-          }
-          setState(() => _currentNavIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.music_note_outlined),
-            selectedIcon: Icon(Icons.music_note),
-            label: 'Songs',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.search_outlined),
-            selectedIcon: Icon(Icons.search_rounded),
-            label: 'Search',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.queue_music_outlined),
-            selectedIcon: Icon(Icons.queue_music),
-            label: 'Playlists',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
-          ),
+        onDestinationSelected: _selectTab,
+        destinations: [
+          for (final d in _destinations)
+            NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selected), label: d.label),
         ],
       ),
     );

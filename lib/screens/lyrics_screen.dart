@@ -1,4 +1,5 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/widgets/app_button.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/database/database_helper.dart';
@@ -50,6 +51,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
     if (current != null && current.id != _activeSong.id) {
       _activeSong = current;
       _lastScrolledIdx = -1;
+      _offsetMs = 0;
       _loadOffset();
       _loadLyrics(_activeSong);
     }
@@ -71,6 +73,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
       target.id,
     );
 
+    // The song can change while the lyrics are still loading.
+    if (!mounted || target.id != _activeSong.id) return;
     setState(() {
       _lines = lines;
       _synced = lines != null && lines.any((l) => l.time != null);
@@ -83,15 +87,18 @@ class _LyricsScreenState extends State<LyricsScreen> {
   }
   
   Future<void> _loadOffset() async {
-    final offset = await DatabaseHelper.getLyricsOffset(widget.song.id);
-    if (mounted) setState(() => _offsetMs = offset);
+    final songId = _activeSong.id;
+    final offset = await DatabaseHelper.getLyricsOffset(songId);
+    if (mounted && songId == _activeSong.id) setState(() => _offsetMs = offset);
   }
   
-  Future<void> _saveOffset(int offsetMs) async {
-    await DatabaseHelper.saveLyricsOffset(widget.song.id, offsetMs);
+  Future<void> _saveOffset(int songId, int offsetMs) async {
+    await DatabaseHelper.saveLyricsOffset(songId, offsetMs);
   }
   
   void _showSyncSheet() {
+    // The slider belongs to the song it was opened on, even if the next one starts.
+    final songId = _activeSong.id;
     double draft = _offsetMs / 1000.0;
     showModalBottomSheet(
       context: context,
@@ -169,8 +176,8 @@ class _LyricsScreenState extends State<LyricsScreen> {
                 verticalPadding: 14,
                 onTap: () async {
                   final newOffsetMs = (draft * 1000).round();
-                  setState(() => _offsetMs = newOffsetMs);
-                  await _saveOffset(newOffsetMs);
+                  if (songId == _activeSong.id) setState(() => _offsetMs = newOffsetMs);
+                  await _saveOffset(songId, newOffsetMs);
                   if (context.mounted) Navigator.pop(context);
                 },
               ),
@@ -249,9 +256,9 @@ class _LyricsScreenState extends State<LyricsScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: _appBar(),
-      body: ListView.builder(
+      body: PageGutter(builder: (context, gutter) => ListView.builder(
         controller: _scrollController,
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 120),
+        padding: EdgeInsets.fromLTRB(24 + gutter, 16, 24 + gutter, 120),
         itemCount: _lines!.length,
         itemBuilder: (context, index) {
           final line = _lines![index];
@@ -286,17 +293,13 @@ class _LyricsScreenState extends State<LyricsScreen> {
             ),
           );
         },
-      ),
+      )),
     );
   }
   
   AppBar _appBar() => AppBar(
     backgroundColor: Colors.transparent,
     elevation: 0,
-    leading: IconButton(
-      icon: const Icon(Icons.keyboard_arrow_down, size: 32),
-      onPressed: () => Navigator.pop(context),
-    ),
     title: Column(
       children: [
         Text(_activeSong.title,

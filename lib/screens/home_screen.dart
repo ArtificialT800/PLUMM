@@ -1,3 +1,4 @@
+import 'package:plumm/utils/desktop_route.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/database/database_helper.dart';
 import 'package:plumm/models/song.dart';
@@ -7,9 +8,11 @@ import 'package:plumm/screens/transfer_screen.dart';
 import 'package:plumm/theme.dart';
 import 'package:plumm/utils/date_utils.dart';
 import 'package:plumm/utils/slide_up_route.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/widgets/cached_artwork.dart';
 import 'package:plumm/widgets/artist_avatar.dart';
 import 'package:plumm/widgets/playlist_cover.dart';
+import 'package:plumm/widgets/vinyl_banner.dart';
 import 'package:plumm/screens/group_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -95,8 +98,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return RefreshIndicator(
       onRefresh: _onRefresh,
       color: AppTheme.primary,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
+      child: PageGutter(builder: (context, gutter) => ListView(
+        padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(
@@ -104,54 +107,14 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                    gradient: LinearGradient(
-                      colors: [
-                        AppTheme.primary.withOpacity(0.2),
-                        AppTheme.secondary.withOpacity(0.12),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    border: Border.all(
-                        color: Colors.white.withOpacity(0.24), width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primary.withOpacity(0.15),
-                        blurRadius: 32,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${greetingForHour(DateTime.now().hour)}${widget.userName.isNotEmpty ? ', ${widget.userName}' : ''}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          letterSpacing: 2,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        isEmpty ? 'Start listening' : 'What are we\nlistening to?',
-                        style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          height: 1.1,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                if (isWideLayout(context))
+                  VinylBanner(
+                    greeting: '${greetingForHour(DateTime.now().hour)}${widget.userName.isNotEmpty ? ', ${widget.userName}' : ''}',
+                    recents: [for (final row in _recentSongs) _songFromRow(row)],
+                    fallback: _greetingCard(isEmpty),
+                  )
+                else
+                  _greetingCard(isEmpty),
                 const SizedBox(height: 20),
                 const Divider(color: Colors.white10, height: 1),
               ],
@@ -178,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _sectionHeader('Recent Artists'),
             SizedBox(
               height: 115,
-              child: ListView.builder(
+              child: Platform.isWindows ? _artistLine(context) : ListView.builder(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: _recentArtists.length,
@@ -203,9 +166,68 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ],
+      )),
+    );
+  }
+
+  Widget _greetingCard(bool isEmpty) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+        gradient: LinearGradient(
+          colors: [
+            AppTheme.primary.withOpacity(0.2),
+            AppTheme.secondary.withOpacity(0.12),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+            color: Colors.white.withOpacity(0.24), width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primary.withOpacity(0.15),
+            blurRadius: 32,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${greetingForHour(DateTime.now().hour)}${widget.userName.isNotEmpty ? ', ${widget.userName}' : ''}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              letterSpacing: 2,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isEmpty ? 'Start listening' : 'What are we\nlistening to?',
+            style: const TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+              height: 1.1,
+            ),
+          ),
+        ],
       ),
     );
   }
+
+  Song _songFromRow(Map<String, dynamic> row) => Song(
+        id: row['Song_id'] as int,
+        title: row['Title'] as String,
+        artist: row['Artist'] as String,
+        genre: row['Genre'] as String?,
+        assetPath: row['Asset_path'] as String? ?? '',
+      );
 
   Widget _emptyState(BuildContext context) {
     return Padding(
@@ -289,15 +311,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final controller = context.read<PlayerController>();
     return GestureDetector(
       onTap: () {
-        final s = Song(
-          id: song['Song_id'] as int,
-          title: song['Title'] as String,
-          artist: song['Artist'] as String,
-          genre: song['Genre'] as String?,
-          assetPath: song['Asset_path'] as String? ?? '',
-        );
-
-        controller.loadSong([s], 0);
+        controller.loadSong([_songFromRow(song)], 0);
         Navigator.push(context, SlideUpRoute(page: const NowPlayingScreen()));
       },
       child: Container(
@@ -377,7 +391,26 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _artistCard(BuildContext context, Map<String, dynamic> artist) {
+  // Desktop shows as many artists as fit, spread across the whole line, without scrolling.
+  Widget _artistLine(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fit = (constraints.maxWidth / 100).floor().clamp(1, 8);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final artist in _recentArtists.take(fit))
+                Expanded(child: Center(child: _artistCard(context, artist, margin: EdgeInsets.zero))),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _artistCard(BuildContext context, Map<String, dynamic> artist, {EdgeInsets margin = const EdgeInsets.only(right: 16)}) {
     final artistName = artist['Artist'] as String;
     final firstSongId = artist['first_song_id'] as int;
 
@@ -391,18 +424,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => GroupDetailScreen(
+          desktopRoute(GroupDetailScreen(
               name: artistName,
               type: 'artist',
               songs: artistSongs,
-            ),
-          ),
+            )),
         );
       },
       child: Container(
         width: 90,
-        margin: const EdgeInsets.only(right: 16),
+        margin: margin,
         child: Column(
           children: [
             Container(
@@ -445,14 +476,12 @@ class _HomeScreenState extends State<HomeScreen> {
     return GestureDetector(
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (context) => PlaylistDetailScreen(
+        desktopRoute(PlaylistDetailScreen(
             playlistId: playlist['ID'] as int,
             playlistName: playlist['Name'] as String,
             coverPath: playlist['Cover_path'] as String?,
             description: playlist['Description'] as String?,
-          ),
-        ),
+          ), openPlaylistId: playlist['ID'] as int),
       ),
       child: Container(
         width: 130,

@@ -1,4 +1,6 @@
 import 'package:plumm/models/song.dart';
+import 'package:plumm/models/missing_track.dart';
+import 'package:plumm/utils/song_match.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/database/database_helper.dart';
 import 'package:plumm/theme.dart';
@@ -6,7 +8,7 @@ import 'package:plumm/widgets/playlist_cover.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
 
-typedef PlaylistImportResult = ({String name, List<Song> matched, List<String> unmatched, String? coverUrl});
+typedef PlaylistImportResult = ({String name, List<Song> matched, List<MissingTrack> unmatched, String? coverUrl});
 
 Future<PlaylistImportResult?> importPlaylistFromJson(String jsonContent, PlayerController controller) async {
   Map<String, dynamic> data;
@@ -41,10 +43,14 @@ Future<PlaylistImportResult?> importPlaylistFromJson(String jsonContent, PlayerC
     strippedIndex['$strippedTitle|||$strippedArtist'] = s;
   }
   
+  final matcher = songMatcherFor(allSongs);
   final matched = <Song>[];
-  final unmatched = <String>[];
+  final unmatched = <MissingTrack>[];
+  // Each entry keeps its place in the list, so songs matched later slot back in.
+  final addedAt = <int, int>{};
+  final base = DateTime.now().millisecondsSinceEpoch;
   
-  for (final entry in rawSongs) {
+  for (final (index, entry) in rawSongs.indexed) {
     final csvTitle = (entry['title'] as String?) ?? '';
     final csvArtist = (entry['artist'] as String?) ?? '';
     final normTitle = _n(csvTitle);
@@ -62,11 +68,13 @@ Future<PlaylistImportResult?> importPlaylistFromJson(String jsonContent, PlayerC
           .firstOrNull
           ?.value;
     }
+    match ??= matcher.match(csvTitle, csvArtist);
     
     if (match != null) {
       matched.add(match);
+      addedAt.putIfAbsent(match.id, () => base + index);
     } else {
-      unmatched.add('$csvTitle - $csvArtist');
+      unmatched.add(MissingTrack(title: csvTitle, artist: csvArtist, addedAt: base + index));
     }
   }
   
@@ -86,8 +94,9 @@ Future<PlaylistImportResult?> importPlaylistFromJson(String jsonContent, PlayerC
       );
     }
     for (final song in dedupedMatched) {
-      await DatabaseHelper.addSongToPlaylist(playlistId, song);
+      await DatabaseHelper.addSongToPlaylist(playlistId, song, addedAt: addedAt[song.id]);
     }
+    await DatabaseHelper.addMissingTracks(playlistId, unmatched);
   }
   
   return (
@@ -165,14 +174,15 @@ void showPlaylistImportResultSheet(BuildContext context, PlaylistImportResult re
                   _resultSectionHeader('${result.unmatched.length} not found locally', Colors.white38, Icons.help_outline_rounded),
                   
                   const SizedBox(height: 4),
-                  const Text('Download these with the Plum companion app first', style: TextStyle(fontSize: 12, color: Colors.white24)),
+                  Text(
+                    result.matched.isEmpty
+                        ? 'Download these with the Plum companion app first'
+                        : 'Already have some of these? Open the playlist and tap "not found" to pick them by hand.',
+                    style: const TextStyle(fontSize: 12, color: Colors.white38),
+                  ),
                   
                   const SizedBox(height: 8),
-                  ...result.unmatched.map((s) {
-                    final parts = s.split(' - ');
-                    return _resultRow(
-                        parts.first, parts.length > 1 ? parts[1] : '', false);
-                  }),
+                  ...result.unmatched.map((t) => _resultRow(t.title, t.artist, false)),
                 ],
               ],
             ),
@@ -213,6 +223,14 @@ Widget _resultRow(String title, String artist, bool found) {
       ],
     ),
   );
+}
+
+SongMatcher<Song> songMatcherFor(List<Song> songs) {
+  return SongMatcher(songs.map((song) {
+    final name = song.assetPath.split('/').last;
+    final dot = name.lastIndexOf('.');
+    return LocalSong(song, title: song.title, artist: song.artist, fileStem: dot > 0 ? name.substring(0, dot) : name);
+  }));
 }
 
 String _n(String input) {

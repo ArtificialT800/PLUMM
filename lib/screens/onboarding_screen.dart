@@ -158,15 +158,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Column(
             children: [
               Expanded(
-                child: PageView(
-                  controller: _pageController,
-                  onPageChanged: (i) => setState(() => _currentPage = i),
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    _buildWelcomePage(),
-                    _buildNamePage(),
-                    _buildPermissionPage(),
-                  ],
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: Platform.isWindows ? 520 : double.infinity),
+                    child: PageView(
+                      controller: _pageController,
+                      onPageChanged: (i) => setState(() => _currentPage = i),
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        _buildWelcomePage(),
+                        _buildNamePage(),
+                        _buildPermissionPage(),
+                      ],
+                    ),
+                  ),
                 ),
               ),
 

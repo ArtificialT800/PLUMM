@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:io';
 
 class WrappedScreen extends StatefulWidget {
   const WrappedScreen({super.key});
@@ -22,14 +23,15 @@ class _WrappedScreenState extends State<WrappedScreen>
   bool _loading = true;
   List<Widget> _cards = [];
   List<String> _slideTypes = [];
-  final int _year = DateTime.now().year;
+  final int _year = DatabaseHelper.wrappedYear(DateTime.now());
   final PageController _pageController = PageController();
   int _currentPage = 0;
   bool _showWatermark = true;
   late AnimationController _slideAnimController;
   late Animation<Offset> _slideAnim;
   late Animation<double> _fadeAnim;
-  double _previousVolume = 1.0;
+  // Set once a preview plays, so closing early leaves the music alone.
+  double? _previousVolume;
   PlayerController? _playerController;
 
   @override
@@ -67,8 +69,11 @@ class _WrappedScreenState extends State<WrappedScreen>
   void dispose() {
     _pageController.dispose();
     _slideAnimController.dispose();
-    _playerController?.setVolume(_previousVolume);
-    _playerController?.pause();
+    final previous = _previousVolume;
+    if (previous != null) {
+      _playerController?.setVolume(previous);
+      _playerController?.pause();
+    }
     super.dispose();
   }
 
@@ -136,10 +141,9 @@ class _WrappedScreenState extends State<WrappedScreen>
     return 'The Music Lover';
   }
 
-  Future<void> _playPreviewSong(Map<String, dynamic>? songData, {bool captureVolume = false}) async {
+  Future<void> _playPreviewSong(Map<String, dynamic>? songData) async {
     if (songData == null) return;
     final controller = _playerController!;
-    if (captureVolume) _previousVolume = controller.volume;
     final song = Song(
       id: songData['Song_id'] as int,
       title: songData['Title'] as String,
@@ -148,8 +152,10 @@ class _WrappedScreenState extends State<WrappedScreen>
       assetPath: (songData['Asset_path'] as String?) ?? '',
     );
     if (song.assetPath.isEmpty) return;
+    _previousVolume ??= controller.volume;
     await controller.loadSong([song], 0);
-    await controller.setVolume(0.4);
+    // The Windows player applies a cubic curve, so the same loudness needs a higher value.
+    await controller.setVolume(Platform.isWindows ? 0.7 : 0.4);
   }
 
   void _onPageChanged(int index) {
@@ -172,7 +178,7 @@ class _WrappedScreenState extends State<WrappedScreen>
     final topSong = topSongs.isNotEmpty ? topSongs.first : null;
 
     if (type == 'topSong' && topSong != null) {
-      _playPreviewSong(topSong, captureVolume: true);
+      _playPreviewSong(topSong);
     } else if (type == 'topArtist' && topArtistSong != null) {
       _playPreviewSong(topArtistSong);
     }
@@ -191,16 +197,22 @@ class _WrappedScreenState extends State<WrappedScreen>
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          PageView.builder(
-            controller: _pageController,
-            scrollDirection: Axis.vertical,
-            onPageChanged: _onPageChanged,
-            itemCount: _cards.length,
-            itemBuilder: (context, index) => SlideTransition(
-              position: _slideAnim,
-              child: FadeTransition(
-                opacity: _fadeAnim,
-                child: _cards[index],
+          // The cards are designed for a phone, so a desktop window shows them in a column.
+          Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: Platform.isWindows ? 520 : double.infinity),
+              child: PageView.builder(
+                controller: _pageController,
+                scrollDirection: Axis.vertical,
+                onPageChanged: _onPageChanged,
+                itemCount: _cards.length,
+                itemBuilder: (context, index) => SlideTransition(
+                  position: _slideAnim,
+                  child: FadeTransition(
+                    opacity: _fadeAnim,
+                    child: _cards[index],
+                  ),
+                ),
               ),
             ),
           ),
@@ -226,22 +238,10 @@ class _WrappedScreenState extends State<WrappedScreen>
             ),
           ),
 
-          // Close button
           Positioned(
             top: MediaQuery.of(context).padding.top + 8,
-            left: 16,
-            child: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.black38,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  border: Border.all(color: Colors.white12),
-                ),
-                child: const Icon(Icons.close_rounded, color: Colors.white, size: 20),
-              ),
-            ),
+            left: 8,
+            child: const BackButton(color: Colors.white),
           ),
 
           // Watermark toggle (only on last card)

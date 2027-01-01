@@ -77,7 +77,10 @@ class PlummAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> seek(Duration position) => player.seek(position);
+  Future<void> seek(Duration position) async {
+    await player.seek(position);
+    _broadcastState(player.playerState);
+  }
 
   @override
   Future<void> skipToNext() async {

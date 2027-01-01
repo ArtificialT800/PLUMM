@@ -1,5 +1,8 @@
 import 'package:plumm/theme.dart';
+import 'package:plumm/utils/desktop.dart';
 import 'package:plumm/models/song.dart';
+import 'package:plumm/models/missing_track.dart';
+import 'package:plumm/widgets/missing_tracks_sheet.dart';
 import 'package:plumm/controllers/player_controller.dart';
 import 'package:plumm/database/database_helper.dart';
 import 'package:plumm/widgets/song_list_tile.dart';
@@ -8,6 +11,7 @@ import 'package:plumm/widgets/animated_equalizer.dart';
 import 'package:plumm/widgets/song_option_tile.dart';
 import 'package:plumm/widgets/mini_player.dart';
 import 'package:plumm/widgets/playlist_cover.dart';
+import 'package:plumm/widgets/detail_view.dart';
 import 'package:plumm/utils/snack_bar_utils.dart';
 import 'package:plumm/utils/slide_up_route.dart';
 import 'package:plumm/screens/now_playing_screen.dart';
@@ -32,6 +36,11 @@ class PlaylistDetailScreen extends StatefulWidget {
 
 class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   List<Song> _songs = [];
+  List<MissingTrack> _missing = [];
+  // Held here so the header changes as soon as an edit is saved.
+  late String _name = widget.playlistName;
+  late String? _coverPath = widget.coverPath;
+  late String? _description = widget.description;
 
   @override
   void initState() {
@@ -45,7 +54,12 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
       if (!mounted) return;
 
       final songs = await DatabaseHelper.getPlaylistSongs(widget.playlistId);
-      setState(() => _songs = songs);
+      final missing = await DatabaseHelper.getMissingTracks(widget.playlistId);
+      if (!mounted) return;
+      setState(() {
+        _songs = songs;
+        _missing = missing;
+      });
     } catch (e) {
       debugPrint('Error loading playlist songs: $e');
     }
@@ -267,6 +281,14 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                               description: descController.text.trim().isEmpty ? null : descController.text.trim(),
                             );
 
+                            if (mounted) {
+                              setState(() {
+                                _name = nameController.text.trim();
+                                _coverPath = coverPath;
+                                if (descController.text.trim().isNotEmpty) _description = descController.text.trim();
+                              });
+                            }
+
                             if (widget.onUpdated != null) {
                               await widget.onUpdated!();
                             }
@@ -305,41 +327,70 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     );
   }
 
+  void _openEditor() {
+    _editPlaylist(context, {
+      'ID': widget.playlistId,
+      'Name': _name,
+      'Cover_path': _coverPath,
+      'Description': _description,
+    });
+  }
+
+  Widget _notFoundButton(EdgeInsets padding) {
+    return TextButton.icon(
+      style: TextButton.styleFrom(padding: padding, foregroundColor: Colors.white54),
+      icon: const Icon(Icons.help_outline_rounded, size: 16),
+      label: Text('${_missing.length} not found', style: const TextStyle(fontSize: 12)),
+      onPressed: () => showMissingTracksSheet(context, playlistId: widget.playlistId, onChanged: _loadSongs),
+    );
+  }
+
+  Widget _buildWide(PlayerController controller) {
+    final count = '${_songs.length} ${_songs.length == 1 ? 'song' : 'songs'}';
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      body: DetailView(
+        backdrop: PlaylistCover(path: _coverPath, size: 32, borderRadius: 0),
+        cover: (size) => PlaylistCover(path: _coverPath, size: size, borderRadius: AppTheme.radiusMedium),
+        title: _name,
+        subtitle: '$count, ${totalLength(_songs, controller.allSongs)}',
+        description: _description,
+        songs: _songs,
+        extraAction: _missing.isEmpty ? null : _notFoundButton(const EdgeInsets.symmetric(horizontal: 8)),
+        topAction: IconButton(icon: const Icon(Icons.edit_rounded, color: Colors.white70, size: 20), tooltip: 'Edit playlist', onPressed: _openEditor),
+        emptyMessage: 'No songs yet\nRight click any song to add it',
+        onOptions: (song) => _showSongOptions(context, song),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<PlayerController>();
+    if (isWideLayout(context)) return _buildWide(controller);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
+      appBar: PageAppBar(AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.keyboard_arrow_down, size: 32),
-          onPressed: () => Navigator.pop(context),
-        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit_rounded, color: Colors.white38, size: 20),
-            onPressed: () => _editPlaylist(context, {
-              'ID': widget.playlistId,
-              'Name': widget.playlistName,
-              'Cover_path': widget.coverPath,
-              'Description': widget.description,
-            }),
+            onPressed: _openEditor,
           ),
         ],
-      ),
-      body: Column(
+      )),
+      body: PageGutter(builder: (context, gutter) => Column(
         children: [
           // header
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            padding: EdgeInsets.fromLTRB(20 + gutter, 0, 20 + gutter, 16),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 // cover art
-                PlaylistCover(path: widget.coverPath, size: 90, borderRadius: AppTheme.radiusMedium),
+                PlaylistCover(path: _coverPath, size: 90, borderRadius: AppTheme.radiusMedium),
 
                 const SizedBox(width: 16),
                 // name + description
@@ -348,15 +399,15 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.playlistName,
+                        _name,
                         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      if (widget.description != null && widget.description!.isNotEmpty) ...[
+                      if (_description != null && _description!.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(
-                          widget.description!,
+                          _description!,
                           style: const TextStyle(fontSize: 13, color: Colors.white38),
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
@@ -367,6 +418,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                         '${_songs.length} ${_songs.length == 1 ? 'song' : 'songs'}',
                         style: TextStyle(fontSize: 12, color: AppTheme.primary, fontWeight: FontWeight.w600),
                       ),
+                      if (_missing.isNotEmpty)
+                        _notFoundButton(EdgeInsets.zero),
                     ],
                   ),
                 ),
@@ -379,7 +432,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           Expanded(
             child: _songs.isEmpty ? const Center(
               child: Text('No songs yet\nTap ··· on any song to add it', style: TextStyle(color: Colors.white38), textAlign: TextAlign.center)) : ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: EdgeInsets.symmetric(horizontal: 12 + gutter, vertical: 8),
                 itemCount: _songs.length,
                 itemBuilder: (context, index) {
                   final song = _songs[index];
@@ -398,7 +451,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           ),
           const MiniPlayer(),
         ],
-      ),
+      )),
     );
   }
 }

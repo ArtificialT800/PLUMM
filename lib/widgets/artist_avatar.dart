@@ -8,8 +8,9 @@ class ArtistAvatar extends StatefulWidget {
   final int fallbackSongId;
   final double size;
   final bool circular;
+  final double radius;
 
-  const ArtistAvatar({super.key, required this.artistName, required this.fallbackSongId, required this.size, this.circular = true});
+  const ArtistAvatar({super.key, required this.artistName, required this.fallbackSongId, required this.size, this.circular = true, this.radius = 12});
 
   @override
   State<ArtistAvatar> createState() => _ArtistAvatarState();
@@ -37,6 +38,7 @@ class _ArtistAvatarState extends State<ArtistAvatar> {
             width: widget.size,
             height: widget.size,
             fit: BoxFit.cover,
+            memCacheHeight: widget.size.isFinite ? (widget.size * MediaQuery.devicePixelRatioOf(context)).ceil() : null,
             fadeInDuration: const Duration(milliseconds: 300),
             placeholder: (context, url) => _fallback(),
             errorWidget: (context, url, error) => _fallback(),
@@ -46,7 +48,7 @@ class _ArtistAvatarState extends State<ArtistAvatar> {
         }
         return widget.circular
             ? ClipOval(child: SizedBox(width: widget.size, height: widget.size, child: image))
-            : ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: widget.size, height: widget.size, child: image));
+            : ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: SizedBox(width: widget.size, height: widget.size, child: image));
       },
     );
   }

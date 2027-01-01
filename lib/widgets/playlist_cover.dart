@@ -28,9 +28,11 @@ class PlaylistCover extends StatelessWidget {
     if (path == null) return fallback;
 
     final isNetwork = path!.startsWith('http://') || path!.startsWith('https://');
+    // A cover picked from the gallery can be a huge photo, so it is decoded near the size it is shown. The extra half keeps upright photos sharp.
+    final pixels = (size * MediaQuery.devicePixelRatioOf(context) * 1.5).ceil();
     final Widget image = isNetwork
-        ? CachedNetworkImage(imageUrl: path!, width: size, height: size, fit: BoxFit.cover, placeholder: (context, url) => Container(width: size, height: size, color: Colors.white10), errorWidget: (context, url, error) => fallback)
-        : Image.file(File(path!), width: size, height: size, fit: BoxFit.cover);
+        ? CachedNetworkImage(imageUrl: path!, width: size, height: size, fit: BoxFit.cover, memCacheHeight: pixels, placeholder: (context, url) => Container(width: size, height: size, color: Colors.white10), errorWidget: (context, url, error) => fallback)
+        : Image.file(File(path!), width: size, height: size, fit: BoxFit.cover, cacheHeight: pixels);
 
     return ClipRRect(
       borderRadius: _borderRadius,
