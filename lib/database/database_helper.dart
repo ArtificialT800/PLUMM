@@ -287,17 +287,14 @@ class DatabaseHelper {
     return results.first['lyrics'] as String?;
   }
   
+  // Both lyrics writes add the row if it is missing and then update it. The one
+  // statement form (ON CONFLICT DO UPDATE) fails on Android 10 and older.
   static Future<void> cacheLyrics(int songId, String lyrics) async {
     final db = await database;
-    await db.rawInsert('''
-      INSERT INTO LyricsCache (song_id, lyrics, cached_at, offset_ms)
-      VALUES (?, ?, ?, 0)
-      ON CONFLICT(song_id) DO UPDATE SET
-        lyrics = excluded.lyrics,
-        cached_at = excluded.cached_at
-    ''', [songId, lyrics, DateTime.now().millisecondsSinceEpoch]);
+    await db.insert('LyricsCache', {'song_id': songId, 'offset_ms': 0}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.update('LyricsCache', {'lyrics': lyrics, 'cached_at': DateTime.now().millisecondsSinceEpoch}, where: 'song_id = ?', whereArgs: [songId]);
   }
-  
+
   static Future<int> getLyricsOffset(int songId) async {
     final db = await database;
     final results = await db.query(
@@ -312,12 +309,8 @@ class DatabaseHelper {
 
   static Future<void> saveLyricsOffset(int songId, int offsetMs) async {
     final db = await database;
-    await db.rawInsert('''
-      INSERT INTO LyricsCache (song_id, lyrics, cached_at, offset_ms)
-      VALUES (?, NULL, ?, ?)
-      ON CONFLICT(song_id) DO UPDATE SET
-        offset_ms = excluded.offset_ms
-    ''', [songId, DateTime.now().millisecondsSinceEpoch, offsetMs]);
+    await db.insert('LyricsCache', {'song_id': songId, 'cached_at': DateTime.now().millisecondsSinceEpoch}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.update('LyricsCache', {'offset_ms': offsetMs}, where: 'song_id = ?', whereArgs: [songId]);
   }
 
   static Future<void> hideSong(int songId) async {
@@ -730,10 +723,10 @@ class DatabaseHelper {
       await _db?.close();
       _db = null;
 
-      // This is the magic. It bypasses the errno 13 POSIX block completely!
+      // bypasses the errno 13 POSIX block
       final bytes = await sourceFile.readAsBytes();
       
-      // Writes the bytes directly into your app's private data folder
+      // writes the bytes directly into the app's private data folder
       await targetDb.writeAsBytes(bytes, flush: true);
 
       return true;
