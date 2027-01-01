@@ -217,7 +217,7 @@ void _showSongInfo(BuildContext context, Song song) {
 }
 
 void _showEditGenreSheet(BuildContext context, Song song, PlayerController playerController) {
-  final currentGenre = song.genre ?? '';
+  final currentGenre = playerController.genreOf(song.id) ?? '';
   final controller = TextEditingController(text: currentGenre);
   
   showModalBottomSheet(

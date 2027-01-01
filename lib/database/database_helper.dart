@@ -354,6 +354,24 @@ class DatabaseHelper {
     }
   }
   
+  // Plays saved without a genre get the one the song has now.
+  static Future<void> fillMissingGenres(Map<int, String?> genres) async {
+    final db = await database;
+    try {
+      final rows = await db.rawQuery("SELECT DISTINCT Song_id FROM History WHERE Genre IS NULL OR Genre = ''");
+      final batch = db.batch();
+      for (final row in rows) {
+        final id = row['Song_id'] as int;
+        final genre = genres[id];
+        if (genre == null) continue;
+        batch.update('History', {'Genre': genre}, where: "Song_id = ? AND (Genre IS NULL OR Genre = '')", whereArgs: [id]);
+      }
+      await batch.commit(noResult: true);
+    } catch (e) {
+      debugPrint('Genre fill error: $e');
+    }
+  }
+
   static Future<List<Map<String, dynamic>>> getHistory() async {
     final db = await database;
     return await db.query('History', orderBy: 'Played_at DESC', limit: 50);
